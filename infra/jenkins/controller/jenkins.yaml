@@ -42,7 +42,7 @@ unclassified:
   location:
     url: "${JENKINS_PUBLIC_URL}"
     adminAddress: "${JENKINS_EMAIL_ADDRESS}"
-  extendedEmailPublisher:
+  email-ext:
     mailAccount:
       smtpHost: "smtp.gmail.com"
       smtpPort: "587"
