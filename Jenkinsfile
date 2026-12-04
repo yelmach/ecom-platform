@@ -46,11 +46,12 @@ pipeline {
                                     set -eu
                                     export SONAR_TOKEN="$SONAR_AUTH_TOKEN"
                                     if [ -n "${CHANGE_ID:-}" ]; then
+                                        pr_head_commit=$(git rev-parse --verify 'ORIG_HEAD^{commit}')
                                         sonar-scanner -Dsonar.java.jdkHome="$JAVA_HOME" \
                                             -Dsonar.pullrequest.key="$CHANGE_ID" \
                                             -Dsonar.pullrequest.branch="$CHANGE_BRANCH" \
                                             -Dsonar.pullrequest.base="$CHANGE_TARGET" \
-                                            -Dsonar.scm.revision="$VERIFIED_COMMIT"
+                                            -Dsonar.scm.revision="$pr_head_commit"
                                     else
                                         sonar-scanner -Dsonar.java.jdkHome="$JAVA_HOME" \
                                             -Dsonar.branch.name="$BRANCH_NAME" \

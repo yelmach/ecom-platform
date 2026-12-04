@@ -425,13 +425,13 @@ Run the validation checklist below after activation.
 
 The PR workflow uses one merged-result checkout for verification, coverage and
 Sonar PR analysis. It does not switch back to the source or rebuild the target.
-The analyzed revision is the tested merge SHA.
+Jenkins tests and scans the merged workspace and passes the original PR head
+SHA to SonarQube so GitHub can attach the check to a commit it knows.
 
 This merged-workspace analysis differs from SonarSource's documented PR checkout
 prerequisites, which require the original source. Verify new-code attribution,
 coverage, quality-gate results and GitHub decoration with the installed community
-plugin before relying on this flow for merge protection. In particular, a locally
-created merge SHA may not be available on GitHub for decoration.
+plugin before relying on this flow for merge protection.
 See [SonarSource's PR setup requirements](https://docs.sonarsource.com/sonarqube-server/analyzing-source-code/setting-up-the-pull-request-analysis.md).
 
 Before the first PR analysis against a target, run its branch CI and confirm

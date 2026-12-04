@@ -183,9 +183,9 @@ For a local installation, use `http://localhost:6310` without local HTTPS.
 2. Name the project's main branch **main**. The multibranch pipeline supplies
    `sonar.branch.name` for branch analyses and `sonar.pullrequest.key`,
    `sonar.pullrequest.branch`, `sonar.pullrequest.base` for PR analyses.
-   It sets the analyzed revision explicitly. Branch and PR parameters are never
-   combined. PRs test and analyze the same temporary merged workspace, using its
-   generated coverage and merge SHA. Before the first PR analysis
+   PRs test and analyze the same temporary merged workspace and use its
+   generated coverage. Jenkins reports the original PR head SHA to SonarQube
+   for GitHub decoration. Before the first PR analysis
    against any target, run that target branch's CI and wait for its Sonar analysis
    to complete. PR builds use this existing baseline instead of reanalyzing the target.
    Branch/PR jobs do not automatically enforce initial baseline ordering; rerun a
@@ -292,8 +292,9 @@ The CI pipeline:
 The merged-workspace PR scan differs from
 [SonarSource's source-checkout prerequisites](https://docs.sonarsource.com/sonarqube-server/analyzing-source-code/setting-up-the-pull-request-analysis.md).
 Validate PR new-code attribution, coverage, gates and decoration against the
-installed community plugin. A local merge SHA may not exist on GitHub for decoration;
-local pipeline validation does not establish live Sonar compatibility.
+installed community plugin. If GitHub rejects decoration with `422 No commit
+found for SHA`, check that the PR job reported the original PR head SHA
+instead of Jenkins' local merge SHA.
 
 Java coverage comes from the four tested services' JaCoCo XML files; frontend
 coverage comes from `frontend/coverage/frontend/lcov.info`. Discovery source and
@@ -304,7 +305,8 @@ source. Generated outputs,
 coverage files and dependencies are not indexed as application source.
 
 In SonarQube, verify that backend and frontend files appear, both coverage formats
-were imported and the analyzed revision matches the Jenkins checkout. Inspect
+were imported and the reported revision matches the branch commit or the PR
+head on GitHub. Inspect
 webhook delivery status as well as the Jenkins console. Check scanner logs for
 missing coverage reports and unresolved Java types. If dependency resolution
 warnings appear, configure Java library paths based on those diagnostics.
