@@ -275,8 +275,8 @@ IMAGE_TAG="$(cat .deploy/current/image-tag)" docker compose --env-file .env --pr
   or gateway ports change, update the config and rebuild/publish the image.
   Keep deployment configuration at the same revision as the release images.
 - Deployment is run directly through the script or Jenkins; see
-  [automated deployment](ghcr-deployment.md). External notifications remain
-  separate work.
+  [automated deployment](ghcr-deployment.md). Configure Gmail for Jenkins build
+  results using the [Jenkins guide](jenkins-setup.md#configure-build-email).
 
 References: [Caddy reverse proxy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy),
 [GitHub Container Registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry),

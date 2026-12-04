@@ -276,16 +276,17 @@ block merging. SonarQube PR decoration is separate from Jenkins' build status.
 1. Copy current Compose/tag into `rollback`, then put the incoming files in `current`.
 2. Pull all images before changing containers. If pulling fails, restore the
    current files; the running stack stays unchanged.
-3. Run the whole current Compose stack with `--no-build --pull never --remove-orphans`.
-   Wait up to five minutes for container health, then retry local
-   `/healthz` and `/products` checks for about a minute.
-4. On failure, run the rollback Compose with its tag, check it and restore those
-   files as current if recovery succeeds. On recovery failure, print
-   `ROLLBACK FAILED` and stop. In that case `current` still holds the attempted
-   release. Do not assume its metadata represents a healthy version. Jenkins
-   fails either way when deployment fails.
-5. On success, keep current as the active release. Public-only failures print a
-   warning and leave the Jenkins build successful.
+3. Start the stack with `--no-build --pull never --remove-orphans` and wait
+   up to five minutes for Compose health. Check local `/healthz` and `/products`
+   for up to 60 seconds.
+4. Repeat both checks over public HTTPS for up to 60 seconds, with TLS
+   certificate verification. Both endpoints must return HTTP 200.
+   The public domain comes from `APP_DOMAIN` through the gateway's Compose
+   configuration.
+5. If startup or either set of checks fails, start the previous release.
+   Restore the previous Compose file and tag as current after local recovery,
+   then check its public HTTPS endpoints. Jenkins fails the attempted release
+   even when rollback succeeds.
 
 The script runs directly on Ubuntu. Image tags are supplied to Compose by
 the script from the selected tag file.
@@ -316,15 +317,18 @@ republishing a tag can prevent restoration of the original image content.
 
 ## 8. Check the result
 
-A deployment success means Compose health and local `/healthz` and `/products`
-passed. Public-only failures print a warning without failing the build. Open
-`https://ecom.yelmach.com` and check normal application use after the first release.
-Check GitHub Packages for all six images with the printed short SHA tag.
+A successful release passed Compose health and both the local and public checks.
+Open `https://ecom.yelmach.com` and check normal application use after the first
+release. Check GitHub Packages for all six images with the printed short SHA tag.
 
-If a pull fails, the running containers are unchanged and the script restores
-the current files. A container/local-check failure attempts rollback once. A
-successful rollback still produces a failed Jenkins deployment. A failed rollback
-prints `ROLLBACK FAILED`; no further recovery attempt is made.
+The Jenkins log and build email distinguish these failures:
+
+| Outcome | What happened |
+| --- | --- |
+| Image pull failed | The current files were restored and the running release was untouched. |
+| Rollback passed | The previous release passed local and public checks. |
+| Rollback restored local health only | The previous release is running locally, but HTTPS still fails. Check DNS, TLS and Caddy. |
+| Rollback failed | The previous release did not recover locally. Inspect the live stack and saved rollback files. |
 
 Publishing is not transactional: a failed push can leave some images published,
 but Jenkins does not deploy until all six pushes finish. Rerunning the same
@@ -336,6 +340,6 @@ Inspect Docker disk use with `docker system df`; keep images needed for rollback
 Do not prune volumes as cache cleanup. Backups are manual. The pipeline has no
 deployment lock; avoid simultaneous manual runs. A killed SSH session or host
 failure can interrupt recovery. GitHub pushes trigger CI, and successful main
-builds release automatically. Email notifications are not implemented yet.
-Mandatory public HTTPS checks with retries and rollback are also pending; current
-public-only failures remain warnings.
+builds release automatically. The monthly scan skips release. See
+[Jenkins email setup](jenkins-setup.md#configure-build-email) to receive the
+deployment outcome by email.

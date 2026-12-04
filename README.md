@@ -274,11 +274,10 @@ root `Jenkinsfile`. After tests and its quality gate pass, each new `main` commi
 builds/publishes images and deploys automatically, including direct pushes.
 Other branch jobs and PR jobs do not publish or deploy. Main builds queue so
 active deployment/rollback is not interrupted; other child jobs cancel
-superseded runs. Deployment uses the existing health-check/rollback script.
-Email notifications and mandatory public-HTTPS rollback checks are not implemented
-yet. Current public-only check failures produce warnings. Before relying on PR
-Sonar results, complete the merged-workspace compatibility validation in the
-[SonarQube ](docs/sonarqube-setup.md).
+superseded runs. Deployment requires local and public HTTPS checks, with rollback on failure.
+Jenkins emails build results when Gmail is configured. The monthly `main` scan
+runs at 03:00 on the first day in Morocco time and skips publishing and
+deployment. [Jenkins email and schedule setup](docs/jenkins-setup.md#configure-build-email).
 
 Stop SonarQube before removing the Jenkins network:
 

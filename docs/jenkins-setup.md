@@ -446,9 +446,9 @@ run when superseded. Main builds queue without aborting the preceding build,
 so main releases do not overlap and a new push does not cancel an active release.
 The overall/stage timeouts, manual aborts and host failures can still interrupt a run.
 Closed/deleted child jobs are eligible for removal after
-7 days; cleanup runs during subsequent indexing. No scheduled Sonar scans are
-configured. Branch Source reports the overall CI status to GitHub; select the
-actual reported PR status as a required check after a successful test run.
+7 days; cleanup runs during subsequent indexing. Require the Jenkins status
+`continuous-integration/jenkins/pr-merge` on GitHub's `main` protection rule
+after the first successful automatic PR build.
 
 Validate all of the following:
 
@@ -549,8 +549,39 @@ described in the
 [SonarQube ](sonarqube-setup.md); stop that stack before removing the Jenkins
 network. Successful main builds publish images and deploy through SSH automatically;
 configure the two SSH credentials using [automated deployment](ghcr-deployment.md).
-Feature and PR jobs stop after their quality gate. Email notifications are not
-implemented yet.
+Feature and PR jobs stop after their quality gate.
+
+## Configure build email
+
+1. Enable 2-Step Verification on the Gmail account and generate an
+   [app password for Jenkins](https://support.google.com/accounts/answer/185833).
+2. In **Manage Jenkins → Credentials → System → Global credentials**, add a
+   **Username with password** credential with ID `gmail-smtp`. Use
+   your Gmail address as the username and the Gmail app password as the
+   password. Keep the password in Jenkins Credentials.
+3. Set `JENKINS_EMAIL_ADDRESS` to the same Gmail address in the VM's private root
+   `.env`, then run `make jenkins-up` from the updated checkout. In **Manage
+   Jenkins → System → Extended E-mail Notification**, confirm
+   `smtp.gmail.com`, port `587`, TLS and credential `gmail-smtp`.
+   Jenkins uses `JENKINS_EMAIL_ADDRESS` for both sender and recipient.
+   Leave it blank to skip build emails.
+4. Run a feature branch build and check the inbox for its status and console
+   link. Verify a failing branch run sends a failure email. Release emails
+   include the deployment or rollback outcome when available.
+
+Successful, failed and unstable runs send email. Jenkins skips aborted runs,
+including those canceled by a newer push. Check the build console for SMTP
+errors. An email error preserves the original build result.
+
+## Verify the monthly scan
+
+The `main` child job runs at **03:00 on the first day of each month** in the
+`Africa/Casablanca` timezone. The schedule is installed after a main build runs
+the updated Jenkinsfile. On that child job, check **Build Triggers** for
+`TZ=Africa/Casablanca` and `0 3 1 * *`. For a timer-triggered build, confirm
+the tests and quality gate run and **Release main** is skipped. A manual
+**Build Now** on main is eligible for release, so use a timer build to verify
+the scan-only path.
 
 ## Troubleshooting
 

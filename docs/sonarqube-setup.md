@@ -314,6 +314,21 @@ A rejected quality gate
 can reveal real application issues; fix those separately rather than weakening
 the gate to make integration look successful.
 
+### Show the quality gate on GitHub pull requests
+
+Use a separate GitHub App for SonarQube. Give it repository **Checks** and
+**Pull requests** read/write access plus **Contents** read access. Keep its
+webhook inactive and install it only on the project repository. Add the App ID
+and private key in SonarQube under **Administration → Configuration →
+DevOps Platform Integrations → GitHub**.
+
+In the existing SonarQube project, open **Project Settings → DevOps Platform
+Integration**, select the GitHub configuration and bind it to
+`yelmach/ecom-platform`. Enable the GitHub summary in **Conversation** if you
+want a comment. Run the Jenkins PR job and check both **Checks** and
+**Conversation** on GitHub. GitHub's required Jenkins PR status enforces the
+build and gate, while the SonarQube feedback shows the analysis details.
+
 ## 8. Verify persistence and failure handling
 
 Run these checks after the first real analysis:
