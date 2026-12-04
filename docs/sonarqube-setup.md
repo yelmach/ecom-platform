@@ -1,40 +1,64 @@
-# Tutorial: SonarQube analysis and Jenkins quality gate
+# SonarQube analysis and Jenkins quality gate
 
 This setup analyzes all five Java services and the Angular frontend as one
 SonarQube project, `ecom-platform`. Jenkins builds/tests the application, submits
 one analysis, and waits for its quality gate before reporting success.
 
 ```text
-Checkout → Build and test → SonarQube analysis → Quality gate
+Branch: Checkout → Build and test → Branch analysis → Quality gate
+PR: Checkout merged result → Build/test → Sonar analysis → Quality gate
 ```
 
 The Oracle VM uses native ARM64 images. Compose selects SonarQube Community
-Build `26.10.0.133078-community` and PostgreSQL `17.11-bookworm` by version tag.
-Docker pulls the matching host architecture. These references do not pin image
+Build `26.6.0.123539-community` plus branch plugin `26.6.0`, and PostgreSQL
+`17.11-bookworm`. The local Dockerfile checks the plugin/UI release checksums.
+Docker pulls the matching host architecture. Base references do not pin image
 digests; a publisher can update the content behind a tag.
+
+Run all commands from the repository root on the machine hosting Jenkins and
+SonarQube. Complete the [Jenkins setup](jenkins-setup.md) first. Use your own
+domains in place of `jenkins.yelmach.com` and `sonar.yelmach.com` when deploying
+another installation. Local installations can use the localhost URLs below.
 
 ## 1. Files and responsibilities
 
-| File | Purpose |
-| --- | --- |
-| [SonarQube Compose](../infra/sonarqube/docker-compose.yml) | Runs SonarQube/PostgreSQL, persists their data and connects SonarQube to Jenkins. |
-| [Analysis properties](../sonar-project.properties) | Defines the project, source/test scopes, Java version, bytecode and coverage locations. |
-| [Jenkinsfile](../Jenkinsfile) | Defines checkout, verification, analysis and quality-gate stages. |
-| [Agent Dockerfile](../infra/jenkins/agent/Dockerfile) | Installs SonarScanner CLI `8.1.0.6389` using the existing Java runtime. |
-| [Jenkins plugins](../infra/jenkins/controller/plugins.txt) | Includes SonarQube Scanner plugin `2.19.0`. |
-| [Jenkins configuration](../infra/jenkins/controller/jenkins.yaml) | Registers the internal SonarQube URL and the analysis credential ID. |
-| [CI job definition](../infra/jenkins/controller/jobs/ecom-ci.groovy) | Creates the `ecom-ci` job from the configured repository and branch. |
-| [Makefile](../Makefile) | Provides SonarQube operations and `make sonar-scan`. |
+| File                                                                       | Purpose                                                                                 |
+| -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| [SonarQube Compose](../infra/sonarqube/docker-compose.yml)                 | Runs SonarQube/PostgreSQL, persists their data and connects SonarQube to Jenkins.       |
+| [SonarQube Dockerfile](../infra/sonarqube/Dockerfile)                      | Installs matching branch plugin and modified UI into the official base.                 |
+| [Analysis properties](../sonar-project.properties)                         | Defines the project, source/test scopes, Java version, bytecode and coverage locations. |
+| [Multibranch pipeline](../Jenkinsfile)                                     | Defines branch and merged-PR verification, analysis and quality gates.                  |
+| [Agent Dockerfile](../infra/jenkins/agent/Dockerfile)                      | Installs SonarScanner CLI `8.1.0.6389` using the existing Java runtime.                 |
+| [Jenkins plugins](../infra/jenkins/controller/plugins.txt)                 | Includes SonarQube Scanner plugin `2.19.0`.                                             |
+| [Jenkins configuration](../infra/jenkins/controller/jenkins.yaml)          | Registers the internal SonarQube URL and the analysis credential ID.                    |
+| [CI job definition](../infra/jenkins/controller/jobs/ecom-platfrom.groovy) | Creates `ecom-platfrom` using GitHub App discovery.                                     |
+| [Makefile](../Makefile)                                                    | Provides SonarQube operations and `make sonar-scan`.                                    |
 
 Server configuration lives in Compose; analysis configuration lives in Git.
 The project, tokens and webhook are created once through the UI. Jenkins keeps
 credentials in its persistent home, referenced by fixed IDs in configuration.
 
+The custom image installs both components required by the community branch
+plugin: its JAR in `/opt/sonarqube/extensions/plugins/` and its matching web UI
+in `/opt/sonarqube/web/`. The original web contents are cleared before copying
+the replacement. `SONAR_WEB_JAVAADDITIONALOPTS` and
+`SONAR_CE_JAVAADDITIONALOPTS` load the same JAR as the `web` and `ce` Java agents.
+Do not override these variables without retaining their agent arguments.
+
+Keep the SonarQube and plugin major/minor versions matched. Both downloads use
+checksums from the pinned plugin release. Update versions and checksums together
+when maintaining the Dockerfile. The extension is maintained by the community,
+not SonarSource; follow its [version-specific installation instructions](https://github.com/mc1arke/sonarqube-community-branch-plugin/blob/26.6.0/README.md).
+
+Compose persists PostgreSQL, search data, and logs. Plugins are managed through
+the image, so do not mount an existing extensions volume over the packaged JAR.
+An existing volume can hide the image's plugin files.
+
 ## 2. Prepare the VM
 
-Use the same VM checkout and root `.env` as the application and Jenkins. Pull
-the branch containing these files. The configured `JENKINS_REPOSITORY_BRANCH`
-(currently `deployment`) must also contain the root Jenkinsfile.
+Use the same VM checkout and root `.env` as the application and Jenkins. The
+branches discovered for CI must contain `Jenkinsfile`.
+The GitHub App determines which repository branches can be discovered.
 
 Elasticsearch requires these host settings:
 
@@ -77,33 +101,43 @@ changing `.env` does not rotate an existing PostgreSQL user's password.
 
 ## 3. Start Jenkins, then SonarQube
 
+For a fresh installation, run the commands below. For an existing installation,
+confirm its database is compatible with the selected server version first. If
+intentionally replacing newer server data with an empty installation, follow
+section 9 before starting SonarQube, then continue with section 4.
+
 ```bash
 make jenkins-up
 make sonarqube-config
+make sonarqube-build
 make sonarqube-up
 make sonarqube-ps
 curl -fsS http://127.0.0.1:6310/api/system/status
+curl -fsS http://127.0.0.1:6310/api/server/version
 ```
 
 Jenkins creates `jenkins_jenkins_network`. The SonarQube stack treats that network
 as external, so it must exist first. The SonarQube container joins this network
 and its own database network; PostgreSQL joins only the database network and
 publishes no host port. The build agent uses the host Docker socket for the image stages described in
-the [GHCR publishing tutorial](ghcr-deployment.md).
+the [GHCR publishing ](ghcr-deployment.md).
 
-The first startup downloads images and initializes the database and search
-indexes. `sonarqube-up` waits up to seven minutes for healthy services. Expect
-`"status":"UP"`. On failure, inspect `make sonarqube-logs` for database,
+The build downloads the base images and verifies the plugin/UI checksums.
+The first startup initializes the database and search indexes. `sonarqube-up`
+waits up to seven minutes for healthy services. Expect both services healthy,
+system status `"status":"UP"`, and server version `26.6.0.123539`. If the port
+differs in `.env`, substitute that port in the curl commands. On failure,
+inspect `make sonarqube-logs` for database,
 Elasticsearch or host-limit errors; keep Elasticsearch bootstrap checks enabled.
 
 The addresses are:
 
-| Caller | Address |
-| --- | --- |
-| Browser | `https://sonar.yelmach.com` |
-| Host-installed Caddy | `http://127.0.0.1:6310` |
-| Jenkins controller and build agent | `http://sonarqube:9000` |
-| SonarQube webhook callback | `http://jenkins:8080/sonarqube-webhook/` |
+| Caller                             | Address                                  |
+| ---------------------------------- | ---------------------------------------- |
+| Browser                            | `https://sonar.yelmach.com`              |
+| Host-installed Caddy               | `http://127.0.0.1:6310`                  |
+| Jenkins controller and build agent | `http://sonarqube:9000`                  |
+| SonarQube webhook callback         | `http://jenkins:8080/sonarqube-webhook/` |
 
 ## 4. Configure DNS and Caddy
 
@@ -131,21 +165,38 @@ change the password when prompted. In Administration > Configuration > General
 Settings, set the server base URL to `https://sonar.yelmach.com`. This gives users
 public links while scanners and callbacks communicate inside Docker.
 
+Accept the third-party plugin notice if displayed. Check the installed plugin
+or system information for community branch plugin `26.6.0`; inspect startup
+logs if it is missing. A running server alone does not establish that the
+extension and both Java agents loaded successfully.
+
 For a local installation, use `http://localhost:6310` without local HTTPS.
 
 ## 5. Create the project and Jenkins credentials
 
 1. Create a local SonarQube project with key **ecom-platform** and display name
-   **Ecom Platform**. Keep the built-in language profiles and Sonar way quality
-   gate. Review the new-code definition when establishing the initial baseline.
-2. Treat the configured repository branch as this project's single analyzed
-   branch. Do not send `sonar.branch.name` or pull-request parameters. Other
-   branches must not overwrite the same project's analysis history.
-3. Generate a **project analysis token** for `ecom-platform`, using an account
-   with analysis and project browsing access. Choose an appropriate expiration;
+   **Ecom Platform**. The key must exactly match `sonar.projectKey` in
+   [sonar-project.properties](../sonar-project.properties). Keep the built-in
+   language profiles and Sonar way quality gate. In the project's new-code
+   settings, select **Number of days: 30**.
+   Record the actual Sonar way gate conditions shown by this server version.
+2. Name the project's main branch **main**. The multibranch pipeline supplies
+   `sonar.branch.name` for branch analyses and `sonar.pullrequest.key`,
+   `sonar.pullrequest.branch`, `sonar.pullrequest.base` for PR analyses.
+   It sets the analyzed revision explicitly. Branch and PR parameters are never
+   combined. PRs test and analyze the same temporary merged workspace, using its
+   generated coverage and merge SHA. Before the first PR analysis
+   against any target, run that target branch's CI and wait for its Sonar analysis
+   to complete. PR builds use this existing baseline instead of reanalyzing the target.
+   Branch/PR jobs do not automatically enforce initial baseline ordering; rerun a
+   PR whose target analysis was not ready.
+3. In **My Account > Security**, generate a **Project Analysis Token** for
+   `ecom-platform` using an account with **Execute Analysis** permission on the
+   project. Choose an appropriate expiration;
    record the rotation date. SonarQube shows the token when it is generated.
 4. In Jenkins, open Manage Jenkins > Credentials > System > Global and create a
    **Secret text** credential with the token and ID **sonarqube-token**.
+   If that ID already exists, update its value instead of creating a duplicate.
 5. Generate a separate random webhook secret, for example:
 
    ```bash
@@ -155,20 +206,25 @@ For a local installation, use `http://localhost:6310` without local HTTPS.
 6. Store that value as another Jenkins **Secret text** credential with ID
    **sonarqube-webhook-secret**.
 
+For a reset installation, generate a new analysis token and update the existing
+Jenkins credential. Tokens from the deleted SonarQube database are invalid.
+The webhook secret may be reused if its value is available; otherwise replace
+it in both Jenkins and SonarQube.
+
 The analysis token authenticates scanner/API requests. The webhook secret
 verifies callbacks; it is a different value. Keep both out of Git, console
 output and command-line arguments. Rotate the Jenkins analysis credential when
 its SonarQube token expires or is revoked.
 
-The current jobs use anonymous checkout of the public GitHub repository.
-Private repositories require a Git credential referenced by both Job DSL files;
-see the [Jenkins tutorial](jenkins-setup.md).
+The single multibranch job uses the `github-app-ecom` credential for GitHub
+discovery and checkout. Set up the App installation and repository access using
+the [Jenkins ](jenkins-setup.md).
 
 ## 6. Configure the project webhook
 
 As the SonarQube system administrator, open **Administration > Configuration >
 General settings > Security** and disable **Enable local webhooks validation**
-(`sonar.validateWebhooks`). SonarQube 26.10 otherwise rejects the private Docker
+(`sonar.validateWebhooks`), if this version exposes the setting and rejects the private Docker
 address below. This setting permits internal destinations for all instance
 webhooks, so keep project administration restricted to trusted users. The
 callback remains HMAC-signed and is delivered inside the Docker network. See
@@ -176,45 +232,68 @@ the [official destination-validation documentation](https://docs.sonarsource.com
 
 In SonarQube, open the project's Administration > Webhooks and create a webhook:
 
-| Setting | Value |
-| --- | --- |
-| Name | `jenkins` |
-| URL | `http://jenkins:8080/sonarqube-webhook/` |
-| Secret | The value stored as `sonarqube-webhook-secret` in Jenkins |
+| Setting | Value                                                     |
+| ------- | --------------------------------------------------------- |
+| Name    | `jenkins`                                                 |
+| URL     | `http://jenkins:8080/sonarqube-webhook/`                  |
+| Secret  | The value stored as `sonarqube-webhook-secret` in Jenkins |
 
 Keep the trailing slash. Jenkins' SonarQube plugin provides this callback path.
 The callback stays on the Docker network and does not pass through Cloudflare.
 The pipeline checks its signature using the referenced Jenkins credential.
 
-## 7. Build the agent and run CI
+## 7. Verify CI after activation
 
-```bash
-make jenkins-up
-make jenkins-agent-up
-make jenkins-agent-check
-```
+At this point, confirm SonarQube is reachable, the project key is
+`ecom-platform`, and the analysis and webhook credentials are saved. On a fresh
+installation, proceed to [GHCR and SSH setup](ghcr-deployment.md) before scanning
+the multibranch project or enabling the GitHub webhook. Return to the checklist
+below when the first main build starts.
 
-Confirm `jenkins-agent` is online. Before running the automatically created
-**ecom-ci** job, complete the registry credentials, SSH credentials and current
-deployment initialization in the [GHCR deployment tutorial](ghcr-deployment.md).
-The job also publishes and deploys after its quality gate, so those settings
-are needed for a complete run. Start it manually with **Build Now**.
-The root Jenkinsfile always runs full verification; it does not have the quick
-job's optional test parameter. The existing `agent-check` job remains useful
-for checking infrastructure.
+### Confirm the first main analysis
+
+1. In Jenkins, open **ecom-platfrom → main → Console Output** for the latest
+   build. If the child job is missing, scan the multibranch project and inspect
+   its scan log. If there is no build yet, use **Build Now** when ready for a
+   release. A successful main build publishes and deploys automatically.
+2. Once **Build and test** passes, find the dashboard or task link printed in
+   **SonarQube analysis**. In SonarQube, open **Ecom Platform** and select
+   **main**. Use **Project Settings → Background Tasks** to check report
+   processing if the dashboard is still empty.
+3. Confirm the main analysis is visible before testing a PR targeting main.
+   A red quality gate can still come from a completed analysis. Jenkins uses
+   the gate result separately to decide whether the release can proceed.
+
+If the scanner reports that it is unauthorized or the project does not exist,
+check the exact project key first. If the key matches, check that
+`sonarqube-token` holds a valid analysis token scoped to that project and that
+its owner still has **Execute Analysis** permission. Repeat the build after
+correcting the key or updating the credential. A missing `report-task.txt`
+after this upload error is a consequence of the rejected report.
+
+### What the pipeline runs
 
 The CI pipeline:
 
 1. Allocates the `arm64` agent, clears its job workspace, and checks out the
-   configured branch. Maven/npm/scanner caches are outside that workspace.
+   branch or merged PR revision. Maven/npm/scanner caches are outside that workspace.
 2. Runs `make verify`. Failing builds/tests stop progress; available JUnit
    reports are published even when verification fails.
-3. Runs `make sonar-scan` inside `withSonarQubeEnv('sonarqube')`. The token is
-   passed through the environment. The Make target invokes `sonar-scanner`
-   directly from the repository root, using `JAVA_HOME` for the Java analysis
-   runtime. One submission includes Java, TypeScript, HTML and CSS.
+3. Invokes `sonar-scanner` inside `withSonarQubeEnv('sonarqube')`, using the
+   static analysis properties plus build-specific branch/PR parameters and
+   `JAVA_HOME`. The token is passed through the environment. One submission
+   includes Java, TypeScript, HTML and CSS. A PR submits the merged-result workspace
+   and its generated coverage without another checkout or verification pass.
+   Target baseline analysis comes from the target's own branch CI.
 4. Releases the agent executor and waits up to ten minutes for the quality
-   gate. Any non-OK status or timeout fails CI. The overall pipeline timeout is 60 minutes, shared with image publishing, approval and deployment.
+   gate. A rejected branch/PR gate or any analysis error/timeout fails CI.
+   The overall timeout is 60 minutes.
+
+The merged-workspace PR scan differs from
+[SonarSource's source-checkout prerequisites](https://docs.sonarsource.com/sonarqube-server/analyzing-source-code/setting-up-the-pull-request-analysis.md).
+Validate PR new-code attribution, coverage, gates and decoration against the
+installed community plugin. A local merge SHA may not exist on GitHub for decoration;
+local pipeline validation does not establish live Sonar compatibility.
 
 Java coverage comes from the four tested services' JaCoCo XML files; frontend
 coverage comes from `frontend/coverage/frontend/lcov.info`. Discovery source and
@@ -239,8 +318,8 @@ Run these checks after the first real analysis:
 
 - Restart SonarQube/PostgreSQL using the Compose command below, wait for healthy
   services, and confirm the project and analysis history remain available.
-- Restart the Jenkins controller, confirm the agent reconnects, and run `ecom-ci`
-  again. Jenkins credentials and the generated job should persist.
+- Restart the Jenkins controller, confirm the agent reconnects, and run a child
+  job under `ecom-platfrom` again. Jenkins credentials and jobs should persist.
 - On Oracle, confirm `uname -m` reports `aarch64` and the scanner runs natively.
 
 ```bash
@@ -264,19 +343,20 @@ real project's history and webhook intact:
 
 ## Operations and backups
 
-| Command | Action |
-| --- | --- |
-| `make sonarqube-config` | Validate Compose without printing resolved credentials. |
-| `make sonarqube-up` | Start PostgreSQL/SonarQube and wait for readiness. |
-| `make sonarqube-ps` | Show service state. |
-| `make sonarqube-logs` | Follow both services' logs. |
-| `make sonarqube-down` | Remove SonarQube containers/private network, preserving volumes. |
-| `make sonar-scan` | Scan an already verified checkout; requires scanner and environment credentials. |
+| Command                 | Action                                                                           |
+| ----------------------- | -------------------------------------------------------------------------------- |
+| `make sonarqube-config` | Validate Compose without printing resolved credentials.                          |
+| `make sonarqube-build`  | Build the pinned branch-enabled image before stopping an existing server.        |
+| `make sonarqube-up`     | Start PostgreSQL/SonarQube and wait for readiness.                               |
+| `make sonarqube-ps`     | Show service state.                                                              |
+| `make sonarqube-logs`   | Follow both services' logs.                                                      |
+| `make sonarqube-down`   | Remove SonarQube containers/private network, preserving volumes.                 |
+| `make sonar-scan`       | Scan an already verified checkout; requires scanner and environment credentials. |
 
 Stop SonarQube **before** `make jenkins-down` so its external network connection
 is released. Restart Jenkins first. `down` preserves volumes; do not use `-v`
 for the real installation. SonarQube's project configuration and history are in
-PostgreSQL. Search data, extensions and logs have their own named volumes.
+PostgreSQL. Search data and logs have their own named volumes; the extension is baked into the image.
 
 A database backup can be written outside the checkout:
 
@@ -299,14 +379,61 @@ and Java 21 with `JAVA_HOME` set. Run `make verify` first, then run
 `make sonar-scan` with `SONAR_HOST_URL` and `SONAR_TOKEN` supplied through the
 process environment. This target uses the static paths in
 `sonar-project.properties`; it does not build the application or read `.env`.
-After the quality gate, CI builds and publishes images, then deploys after
-approval, as described in the [GHCR deployment tutorial](ghcr-deployment.md).
-GitHub triggers and external
-notifications are follow-up work; this job is triggered manually.
+For manual branch analysis, add the explicit `sonar.branch.name` parameter to
+the scanner invocation so the selected checkout is attributed to the correct
+branch. Only successful main branch builds continue to publishing and deployment.
+
+## 9. Reset an existing instance
+
+Use this procedure only when intentionally starting with an empty SonarQube
+installation, such as installing an older server version for a compatible plugin.
+It deletes SonarQube projects, users, settings, tokens, analysis history, search
+indexes, and logs. Jenkins data and application data belong to separate Compose
+projects and are not targeted by these commands.
+
+First ensure no Jenkins build is using SonarQube. Validate and build the desired
+image before stopping the running server:
+
+```bash
+make sonarqube-config
+make sonarqube-build
+```
+
+After a successful build, remove only this stack's containers and data volumes:
+
+```bash
+docker compose --env-file .env -f infra/sonarqube/docker-compose.yml down --volumes
+```
+
+An extensions volume from an installation that declared one may remain because
+the Compose file does not declare it. With the default `sonarqube` project name,
+remove that unused volume if present:
+
+```bash
+if docker volume inspect sonarqube_sonarqube_extensions >/dev/null 2>&1; then
+  docker volume rm sonarqube_sonarqube_extensions
+fi
+```
+
+Stop if either removal fails. Do not run these commands against the application
+Compose file or use a system-wide volume prune. Then start the empty instance:
+
+```bash
+make sonarqube-up
+make sonarqube-ps
+curl -fsS http://127.0.0.1:6310/api/system/status
+curl -fsS http://127.0.0.1:6310/api/server/version
+```
+
+Repeat sections 4–6 to initialize the administrator account, recreate the project,
+select Sonar way and the 30-day new-code definition, replace the Jenkins analysis
+token, and recreate the signed webhook. Complete the analysis and persistence
+checks before relying on the quality gate. Normal shutdown uses
+`make sonarqube-down`, which preserves data.
 
 ## Verify the installation
 
-Run `ecom-ci` on the Oracle VM and confirm:
+Run branch and PR child jobs under `ecom-platfrom` and confirm:
 
 - The agent and scanner run natively on ARM64.
 - Build and test stages succeed and Jenkins publishes JUnit results.

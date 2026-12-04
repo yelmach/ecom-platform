@@ -1,14 +1,21 @@
-# Tutorial: set up Jenkins and a build agent on Oracle Cloud
+# set up Jenkins and a build agent on Oracle Cloud
 
-This tutorial documents the Jenkins setup used by this project: a Dockerized
+This documents the Jenkins setup used by this project: a Dockerized
 controller and a separate build agent on the Oracle Ampere A1 VM, with Ubuntu
 24, 4 OCPUs and 24 GB RAM. Caddy runs directly on Ubuntu and provides HTTPS for
 `jenkins.yelmach.com`.
 
-The setup verification job has been run successfully. Follow the steps below to
-reproduce the installation or understand how it works. This step establishes
-Jenkins and verifies its build environment. Follow the [SonarQube tutorial](sonarqube-setup.md)
+Follow the steps below to reproduce the installation and inspect the build
+environment with `make jenkins-agent-check`. This command checks the agent directly;
+there is no separate diagnostic Jenkins job. Follow the [SonarQube ](sonarqube-setup.md)
 to configure code analysis and the CI quality gate.
+
+For a fresh VM, start with the [manual deployment ](manual-deployment.md)
+to install host tools and establish a working application release. This guide
+ends with Jenkins and its agent ready. Complete
+[SonarQube setup](sonarqube-setup.md) and
+[automated deployment setup](ghcr-deployment.md#6-rebuild-jenkins-and-start-the-pipeline)
+before activating branch discovery and automatic builds.
 
 ## 1. Understand the controller and agent
 
@@ -55,31 +62,29 @@ repository root. There is no need to clone the project again if it is already
 there. For a fresh VM checkout, for example:
 
 ```bash
-git clone --branch deployment https://github.com/yelmach/ecom-platform.git
+git clone --branch main https://github.com/yelmach/ecom-platform.git
 cd ecom-platform
 ```
 
-Use the actual branch if it differs from `deployment`. Updating the checkout
-does not automatically redeploy the application.
+Use the branch containing the reviewed infrastructure files if you maintain
+them separately. The VM checkout branch is independent of the `main` release job.
 
 ## 3. Understand the Jenkins files
 
 All Jenkins infrastructure lives under `infra/jenkins/`:
 
-| File | What it does |
-| --- | --- |
-| [docker-compose.yml](../infra/jenkins/docker-compose.yml) | Runs the controller and agent, sets environment variables, networking, health check and persistent volumes. |
-| [controller/Dockerfile](../infra/jenkins/controller/Dockerfile) | Builds the controller from Jenkins `2.580.1-jdk21`, installs plugins and includes the configuration files. |
-| [controller/plugins.txt](../infra/jenkins/controller/plugins.txt) | Lists the required plugins with explicit versions. Dependencies are resolved by the plugin installer. |
-| [controller/jenkins.yaml](../infra/jenkins/controller/jenkins.yaml) | Declares the administrator, permissions, public URL, executors and agent using Jenkins Configuration as Code (JCasC). |
-| [controller/jobs/agent-check.groovy](../infra/jenkins/controller/jobs/agent-check.groovy) | Uses Job DSL to create or update the `agent-check` job and point it at the repository's Jenkinsfile. |
-| [controller/init.groovy.d/ghcr-credentials.groovy](../infra/jenkins/controller/init.groovy.d/ghcr-credentials.groovy) | Creates or updates the GHCR credential at startup without replacing other credentials. |
-| [controller/.dockerignore](../infra/jenkins/controller/.dockerignore) | Limits the controller build context to configuration, job and startup files. |
-| [agent/Dockerfile](../infra/jenkins/agent/Dockerfile) | Extends the inbound-agent image with Node 24/npm, Git, Make, Chromium, Python, native build tools, SonarScanner CLI and the SSH client. Java 21 comes from the base image. |
-| [agent/.dockerignore](../infra/jenkins/agent/.dockerignore) | Limits the agent build context to its Dockerfile. |
-| [agent-check.Jenkinsfile](../infra/jenkins/agent-check.Jenkinsfile) | Defines the infrastructure verification stages executed by the agent. |
-| [Root Jenkinsfile](../Jenkinsfile) | Builds/tests the application, checks its quality gate, publishes images and deploys after approval. |
-| [CI job definition](../infra/jenkins/controller/jobs/ecom-ci.groovy) | Creates the `ecom-ci` job pointing at the root Jenkinsfile. |
+| File                                                                                                                  | What it does                                                                                                                                                               |
+| --------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [docker-compose.yml](../infra/jenkins/docker-compose.yml)                                                             | Runs the controller and agent, sets environment variables, networking, health check and persistent volumes.                                                                |
+| [controller/Dockerfile](../infra/jenkins/controller/Dockerfile)                                                       | Builds the controller from Jenkins `2.580.1-jdk21`, installs plugins and includes the configuration files.                                                                 |
+| [controller/plugins.txt](../infra/jenkins/controller/plugins.txt)                                                     | Lists the required plugins with explicit versions. Dependencies are resolved by the plugin installer.                                                                      |
+| [controller/jenkins.yaml](../infra/jenkins/controller/jenkins.yaml)                                                   | Declares the administrator, permissions, public URL, executors and agent using Jenkins Configuration as Code (JCasC).                                                      |
+| [controller/init.groovy.d/ghcr-credentials.groovy](../infra/jenkins/controller/init.groovy.d/ghcr-credentials.groovy) | Creates or updates the GHCR credential at startup without replacing other credentials.                                                                                     |
+| [controller/.dockerignore](../infra/jenkins/controller/.dockerignore)                                                 | Limits the controller build context to configuration, job and startup files.                                                                                               |
+| [agent/Dockerfile](../infra/jenkins/agent/Dockerfile)                                                                 | Extends the inbound-agent image with Node 24/npm, Git, Make, Chromium, Python, native build tools, SonarScanner CLI and the SSH client. Java 21 comes from the base image. |
+| [agent/.dockerignore](../infra/jenkins/agent/.dockerignore)                                                           | Limits the agent build context to its Dockerfile.                                                                                                                          |
+| [Multibranch pipeline](../Jenkinsfile)                                                                                | Verifies branches and merged PRs, submits branch/PR Sonar analysis, and enforces gates.                                                                                    |
+| [Multibranch job](../infra/jenkins/controller/jobs/ecom-platfrom.groovy)                                              | Discovers GitHub branches and origin PRs through the App credential.                                                                                                       |
 
 The root [Makefile](../Makefile) wraps Compose commands. The root
 [.env.example](../.env.example) lists the Jenkins settings to add to the ignored
@@ -91,16 +96,17 @@ remains for manually running the application during development.
 The controller Dockerfile installs plugins using `jenkins-plugin-cli`. The
 plugins have the following roles:
 
-| Plugin | Purpose |
-| --- | --- |
-| `configuration-as-code` | Loads controller settings from YAML. |
-| `workflow-aggregator` | Provides Pipeline support for Jenkinsfiles. |
-| `git` | Checks out Git repositories. |
-| `credentials-binding` | Makes stored credentials available to pipeline steps. |
-| `junit` | Publishes test reports. |
-| `job-dsl` | Creates jobs from Groovy definitions. |
-| `matrix-auth` | Assigns permissions explicitly. |
-| `sonar` | Connects analysis and quality-gate callbacks to Jenkins. |
+| Plugin                  | Purpose                                                                                  |
+| ----------------------- | ---------------------------------------------------------------------------------------- |
+| `configuration-as-code` | Loads controller settings from YAML.                                                     |
+| `workflow-aggregator`   | Provides Pipeline support for Jenkinsfiles.                                              |
+| `git`                   | Checks out Git repositories.                                                             |
+| `github-branch-source`  | Discovers branches/origin PRs, authenticates with the GitHub App, and reports CI status. |
+| `credentials-binding`   | Makes stored credentials available to pipeline steps.                                    |
+| `junit`                 | Publishes test reports.                                                                  |
+| `job-dsl`               | Creates jobs from Groovy definitions.                                                    |
+| `matrix-auth`           | Assigns permissions explicitly.                                                          |
+| `sonar`                 | Connects analysis and quality-gate callbacks to Jenkins.                                 |
 
 Compose sets `CASC_JENKINS_CONFIG` to
 `/usr/share/jenkins/config/jenkins.yaml`. On startup, JCasC configures:
@@ -111,8 +117,7 @@ Compose sets `CASC_JENKINS_CONFIG` to
 - Zero controller executors and the public Jenkins URL.
 - One permanent inbound node named `jenkins-agent`, with one executor, workspace
   `/home/jenkins/agent`, label `arm64`, and exclusive usage for matching jobs.
-- The Job DSL script that creates `agent-check` without starting a build.
-- The `ecom-ci` job and SonarQube installation used by the analysis pipeline.
+- The `ecom-platfrom` CI job and SonarQube installation.
 
 The Job DSL file defines **where to fetch the pipeline**. The Jenkinsfile defines
 **what that pipeline does**. Both are needed to recreate the job automatically.
@@ -140,7 +145,6 @@ JENKINS_PUBLIC_URL=https://jenkins.yelmach.com/
 JENKINS_ADMIN_ID=admin
 JENKINS_ADMIN_PASSWORD='REPLACE_WITH_A_STRONG_PASSWORD'
 JENKINS_REPOSITORY_URL=https://github.com/yelmach/ecom-platform.git
-JENKINS_REPOSITORY_BRANCH=deployment
 JENKINS_AGENT_SECRET=
 GHCR_PREFIX=ghcr.io/yelmach
 GHCR_USERNAME=yelmach
@@ -150,9 +154,9 @@ GHCR_TOKEN=
 Make automatically supplies the host socket group ID to Compose so the agent
 can use Docker. A startup script creates or updates `ghcr-push` from `GHCR_USERNAME` and
 `GHCR_TOKEN` when both are supplied, preserving other credentials. Empty values
-leave any existing credential untouched. Leave the token blank for the initial
-`agent-check` setup; configure publishing later using the
-[GHCR deployment tutorial](ghcr-deployment.md).
+leave any existing credential untouched. For initial controller setup, leave
+the token blank until configuring publishing in the
+[GHCR deployment ](ghcr-deployment.md).
 
 Use a real strong password and the branch containing the Jenkins files. Single
 quotes prevent Compose from interpreting `$` inside a password; use a password
@@ -234,14 +238,14 @@ browse that address. Local HTTPS and a self-signed certificate are not required.
 In Jenkins, open **Manage Jenkins > Nodes > jenkins-agent**. This node was
 created automatically; do not create a second node manually. Its settings are:
 
-| Setting | Value |
-| --- | --- |
-| Name | `jenkins-agent` |
-| Executors | `1` |
-| Remote root | `/home/jenkins/agent` |
-| Label | `arm64` |
-| Usage | Only jobs with a matching label expression |
-| Launcher | Inbound agent |
+| Setting     | Value                                      |
+| ----------- | ------------------------------------------ |
+| Name        | `jenkins-agent`                            |
+| Executors   | `1`                                        |
+| Remote root | `/home/jenkins/agent`                      |
+| Label       | `arm64`                                    |
+| Usage       | Only jobs with a matching label expression |
+| Launcher    | Inbound agent                              |
 
 Copy the inbound connection secret shown on the node page into the VM's `.env`
 as `JENKINS_AGENT_SECRET`. This authenticates the agent to Jenkins; it is not an
@@ -270,35 +274,219 @@ setup: a plain Compose `up` starts both services, including an unconfigured agen
 
 ## 8. Verify Git access
 
-The jobs use the public HTTPS repository URL from `JENKINS_REPOSITORY_URL`
-and the branch from `JENKINS_REPOSITORY_BRANCH`. No Git credential is required
-for the current public repository. Ensure that branch contains both
-`infra/jenkins/agent-check.Jenkinsfile` and the root `Jenkinsfile`.
+The multibranch job uses `JENKINS_REPOSITORY_URL` to identify the GitHub owner
+and repository. Its source credential is `github-app-ecom`, used for authenticated
+discovery, checkout, and commit-status reporting. Each eligible branch must
+contain the root `Jenkinsfile` and the build/test foundation it invokes.
 
-For a private repository, create a Jenkins Git credential and add its
-`credentials('your-credential-id')` to the `remote` block in both Job DSL files
-before rebuilding the controller. The current job definitions use anonymous checkout.
+### GitHub App credentials
 
-## 9. Run the verification pipeline
+The controller's plugin list includes GitHub Branch Source, which supplies the
+**GitHub App** credential type. Rebuild/recreate the controller with
+`make jenkins-up` after updating the plugin list; its named home volume preserves
+jobs and credentials. Wait for active builds to finish before restarting it.
 
-Open the automatically created **agent-check** job. There is no need to create a
-Pipeline job through the dashboard.
+1. Open GitHub personal **Settings → Developer settings → GitHub Apps → New
+   GitHub App**. Use a unique name such as `ecom-platform-jenkins-yelmach` and
+   the repository URL as the homepage.
+2. Set the webhook URL to `https://jenkins.yelmach.com/github-webhook/`.
+   Keep webhook delivery inactive until the Jenkins receiver and multibranch
+   job are configured. No user authorization callback is needed for this
+   repository integration; leave OAuth user authorization disabled.
+3. Set repository permissions: **Contents: Read-only**, **Metadata: Read-only**,
+   **Pull requests: Read-only**, and **Commit statuses: Read and write**.
+   No organization or account permissions are required.
+4. Subscribe to **Push**, **Pull request**, **Create**, **Delete**, and
+   **Repository** events where available. These cover commits, PR lifecycle,
+   and repository/branch discovery events.
+5. Limit installation to your own account. Create the App, record its **App ID**,
+   and generate/download a private key. Install it using **Only select
+   repositories**, selecting `yelmach/ecom-platform`.
+6. Convert the downloaded key to PKCS#8 on your own machine, substituting the
+   actual downloaded filename:
 
-First select **Build with Parameters** (or **Build Now**) and leave
-`RUN_PROJECT_CHECKS` false. The pipeline requests the `arm64` agent and runs:
+   ```bash
+   umask 077
+   openssl pkcs8 -topk8 -inform PEM -outform PEM \
+     -in /path/to/downloaded-key.pem -out /tmp/ecom-jenkins-app-pkcs8.pem -nocrypt
+   ```
 
-| Stage | What happens |
-| --- | --- |
-| Check tools | Prints tool versions and checks workspace/cache write permissions. |
-| Checkout | Runs `checkout scm` and prints the checked-out commit SHA. |
-| Verify project | Skipped for this quick run. |
+7. In Jenkins, open **Manage Jenkins → Credentials → System → Global
+   credentials → Add Credentials**. Choose **GitHub App**, use ID
+   `github-app-ecom`, enter the App ID, and paste the converted private key.
+   Use GitHub.com's default API endpoint. Restrict inferred repository access
+   to the current repository where that advanced option is available.
+8. Save the credential. Keep the key outside Git and do not share it in logs
+   or chat. The App ID is not the installation ID or OAuth client ID.
 
-Expect **SUCCESS**. Open the console output to verify the tools and commit SHA.
-If it waits for an executor, check that the `arm64` node is online.
+The App credential enables authenticated discovery and status reporting once
+referenced by a multibranch job. It does not convert a standalone job, configure
+PR checkout, or restrict release stages on its own. Connect webhook delivery
+and verify discovery only after the multibranch job and pipeline are configured.
 
-Then run again with `RUN_PROJECT_CHECKS` true. The final stage runs `make verify`,
-which builds and tests the backend services, then builds and tests the frontend.
-JUnit reports are collected from:
+Reference: [GitHub Branch Source App authentication](https://github.com/jenkinsci/github-branch-source-plugin/blob/master/docs/github-app.adoc).
+
+### Signed GitHub webhook delivery
+
+The controller configuration references Secret text credential
+`github-webhook-secret` and validates GitHub webhook signatures using SHA-256.
+This secret is separate from the App private key and from the SonarQube webhook
+secret. Configure it before enabling webhook delivery:
+
+1. Generate a random secret on your own machine:
+
+   ```bash
+   python3 -c 'import secrets; print(secrets.token_hex(32))'
+   ```
+
+2. In Jenkins **Manage Jenkins → Credentials → System → Global credentials**,
+   create a **Secret text** credential containing that value, with ID
+   `github-webhook-secret`. Update the existing credential if the ID exists.
+3. In GitHub **Settings → Developer settings → GitHub Apps**, open the App's
+   general settings. Set its webhook URL to
+   `https://jenkins.yelmach.com/github-webhook/` and paste the same value into
+   **Webhook secret**. Save while keeping delivery inactive until the
+   multibranch job and its pipeline are ready.
+4. The `githubpluginconfig` block loads the credential reference at startup.
+   The secret itself stays in Jenkins Credentials. In **Manage Jenkins → System → GitHub**, verify the shared-secret
+   configuration references `github-webhook-secret` with SHA-256. Do not add
+   a separate manually managed configuration that conflicts with JCasC.
+
+Keep webhook delivery inactive until the
+[activation steps](ghcr-deployment.md#6-rebuild-jenkins-and-start-the-pipeline).
+During activation, confirm both webhook delivery and the resulting child build.
+
+### Multibranch CI
+
+The Job DSL creates **ecom-platfrom** with GitHub App credential
+`github-app-ecom`. One GitHub source discovers all repository branches, including
+main and branches with open PRs, using branch discovery strategy `3`. It also
+discovers open same-repository PRs using PR discovery strategy `1`, which checks
+out each PR merged with its current target. A push to a branch with an open PR
+runs both its branch job and its PR job. Fork PRs and tags are not discovered.
+Standard GitHub Branch Source webhook handling triggers branch-push and PR builds.
+No custom full-repository indexing is requested on each push. A target-only change
+is not a required PR rebuild trigger; a later PR build uses the then-current target.
+Manual repository scans may also detect changed PR merge revisions.
+
+The script path is **Jenkinsfile**. Every branch to
+be built must contain that file, including PR source branches and target branches.
+Distribute the reviewed root Jenkinsfile through normal PRs before creating or
+scanning this job. Existing branches with an older root Jenkinsfile are also
+discoverable and could execute that older workflow, including release stages.
+Update every retained branch that will be discovered, or remove obsolete
+branches, before enabling discovery. A newly created branch from an updated
+target inherits the CI file automatically.
+
+Before activating the job, ensure main and other intended targets contain the
+build/test foundation used by CI: `make verify`, the referenced service projects,
+and `sonar-project.properties` with matching report paths. Bootstrap these through
+a reviewed PR if a target still has older build tooling. Before the first PR
+analysis, analyze its target through its branch job. Run `make verify` from the
+bootstrap source checkout before adoption.
+
+For an existing installation, wait for active builds and approval prompts to
+finish or cancel them. In Jenkins, delete **ecom-ci**, **agent-check**, and
+**ecom-multibranch** if present. This intentionally discards those jobs' histories.
+Removing their source definitions does not delete jobs already stored in Jenkins.
+Keep the Jenkins home volume: it contains the App, webhook, and Sonar credentials.
+
+If the existing controller has the custom push-indexing startup script, remove
+its persisted copy before running `make jenkins-up`. Run from the repository root
+after active builds finish:
+
+```bash
+DOCKER_GID="$(stat -c '%g' /var/run/docker.sock)" \
+  docker compose --env-file .env -f infra/jenkins/docker-compose.yml exec jenkins \
+  rm -f /var/jenkins_home/init.groovy.d/multibranch-push-indexing.groovy \
+        /var/jenkins_home/init.groovy.d/multibranch-push-indexing.groovy.override
+```
+
+Recreate the controller during activation to unload an already registered
+subscriber. The persisted copy in Jenkins home needs the cleanup above.
+
+Do not recreate the removed jobs. The single configured job is **ecom-platfrom**.
+Its root Jenkinsfile runs publishing and deployment only for the main branch
+job after CI passes. PR jobs targeting main do not enter those stages.
+
+The controller and agent started in steps 5 and 7 are enough for this phase.
+The project can exist before any branch children appear. Initial indexing can
+start a main build and deploy if CI passes. Activate indexing after setting up
+SonarQube, registry access, and SSH deployment.
+Continue to the [SonarQube ](sonarqube-setup.md), then follow the
+[deployment 's activation steps](ghcr-deployment.md#6-rebuild-jenkins-and-start-the-pipeline).
+Run the validation checklist below after activation.
+
+| Build           | Checks                                                                                        |
+| --------------- | --------------------------------------------------------------------------------------------- |
+| Ordinary branch | Build/test, branch Sonar analysis, quality gate.                                              |
+| Main            | Build/test, branch analysis, gate, image build/push, automatic deployment/rollback.           |
+| Origin PR       | Checkout temporary merge; build/test once; Sonar PR analysis on that workspace; quality gate. |
+
+The PR workflow uses one merged-result checkout for verification, coverage and
+Sonar PR analysis. It does not switch back to the source or rebuild the target.
+The analyzed revision is the tested merge SHA.
+
+This merged-workspace analysis differs from SonarSource's documented PR checkout
+prerequisites, which require the original source. Verify new-code attribution,
+coverage, quality-gate results and GitHub decoration with the installed community
+plugin before relying on this flow for merge protection. In particular, a locally
+created merge SHA may not be available on GitHub for decoration.
+See [SonarSource's PR setup requirements](https://docs.sonarsource.com/sonarqube-server/analyzing-source-code/setting-up-the-pull-request-analysis.md).
+
+Before the first PR analysis against a target, run its branch CI and confirm
+SonarQube has completed that branch analysis. Branch and PR jobs do not enforce
+this ordering automatically; rerun a PR if its target baseline was not ready.
+Subsequent target branch builds maintain the baseline. It need not be the exact
+target commit used for the merge. The PR's own gate determines its quality result.
+Gate waits release the agent.
+
+Each child job keeps its latest 10 builds. Branch/PR jobs cancel their previous
+run when superseded. Main builds queue without aborting the preceding build,
+so main releases do not overlap and a new push does not cancel an active release.
+The overall/stage timeouts, manual aborts and host failures can still interrupt a run.
+Closed/deleted child jobs are eligible for removal after
+7 days; cleanup runs during subsequent indexing. No scheduled Sonar scans are
+configured. Branch Source reports the overall CI status to GitHub; select the
+actual reported PR status as a required check after a successful test run.
+
+Validate all of the following:
+
+1. A push to any repository branch starts branch CI.
+2. Opening/updating a PR starts the merged-result workflow. Subsequent source
+   pushes run both branch CI and PR CI.
+3. A PR targeting a non-main branch runs the same merged-result checks without deployment.
+4. Conflicts, failing tests, rejected gates, and gate timeouts fail CI.
+5. A newer feature/PR push cancels the older child-job build; main builds queue.
+6. The Sonar UI shows separate branch/PR results with correct revisions.
+7. Feature and PR builds never push images or deploy. Successful main builds
+   build/push images and deploy automatically, without an approval prompt.
+8. Direct pushes to main follow the same release stages as PR merges; failed
+   tests or gates prevent release. A newer main push queues behind an active run.
+
+GitHub PR decoration is separate from Jenkins commit statuses and requires
+SonarQube's GitHub App integration. A missing Sonar PR comment is not proof that
+Jenkins failed to report its CI status.
+
+### Main release stages
+
+The root Jenkinsfile preserves separate **Checkout**, **Build and test**,
+**SonarQube analysis**, and **Quality gate** stages. PR builds test and analyze
+the same merged-result workspace without an additional source verification stage.
+**Release main** requires the main branch job and excludes PR jobs. It contains
+separate **Checkout verified commit**, **Build images**, **Push images**, and
+**Deploy to Oracle** stages sharing one agent and release checkout.
+Main releases use the exact verified commit and the existing deployment script.
+Set up GHCR and SSH credentials using the [deployment ](ghcr-deployment.md)
+before allowing main builds. No merge-provenance API check or manual deployment
+approval is required. Every new main commit, including direct pushes, is eligible.
+
+## 9. Verify the CI workflow
+
+Run `make jenkins-agent-check` to inspect the agent's tools and cache permissions.
+This Make target executes a shell check in the agent container; it does not
+create a Jenkins job. After activating CI in the deployment , use a
+feature branch child job to inspect the console output and JUnit results:
 
 ```text
 backend/*/target/surefire-reports/TEST-*.xml
@@ -306,34 +494,35 @@ frontend/reports/junit/*.xml
 ```
 
 The first full run downloads dependencies and fills the Maven/npm caches.
-Production databases and the application's `.env` are not needed in the build
-workspace. The pipeline has a 30-minute timeout, prevents concurrent executions
-of this job, and disables the implicit checkout so checkout happens explicitly
-in its own stage. Its JUnit publisher allows empty report matches, so a success
-from the quick run alone does not establish that project tests have passed.
+Application databases and the application's `.env` are not needed in the build
+workspace. The workflow has a 60-minute timeout. Superseded branch/PR builds are
+canceled within their child job; main builds queue without aborting the previous
+run. A successful tool check alone does not establish that project tests,
+analysis, and quality gates have passed.
 
 ## 10. Verify restart and persistence
 
 Restart the controller:
 
 ```bash
-docker compose --env-file .env -f infra/jenkins/docker-compose.yml restart jenkins
+DOCKER_GID="$(stat -c '%g' /var/run/docker.sock)" \
+  docker compose --env-file .env -f infra/jenkins/docker-compose.yml restart jenkins
 make jenkins-ps
 ```
 
-Wait for it to become healthy, then log in again. Confirm there is still one
-`agent-check` job, previous build history is available, and the agent reconnects.
-Run the quick job again to check that scheduling and checkout still work.
+Wait for it to become healthy, then log in again. Confirm **ecom-platfrom** and
+its child-job history remain available, and the agent reconnects. Run an eligible
+branch job again to check scheduling, checkout, tests, and analysis.
 
 The named volumes preserve:
 
-| Volume | Data |
-| --- | --- |
+| Volume         | Data                                                                               |
+| -------------- | ---------------------------------------------------------------------------------- |
 | `jenkins_home` | Controller configuration, users, credentials, agent secret and jobs/build history. |
-| `agent_work` | Agent work directory and build workspaces. |
-| `maven_cache` | Maven downloads under `/home/jenkins/.m2`. |
-| `npm_cache` | npm cache under `/home/jenkins/.npm`. |
-| `sonar_cache` | Scanner engine, runtime and analyzer downloads under `/home/jenkins/.sonar`. |
+| `agent_work`   | Agent work directory and build workspaces.                                         |
+| `maven_cache`  | Maven downloads under `/home/jenkins/.m2`.                                         |
+| `npm_cache`    | npm cache under `/home/jenkins/.npm`.                                              |
+| `sonar_cache`  | Scanner engine, runtime and analyzer downloads under `/home/jenkins/.sonar`.       |
 
 Compose prefixes these names with project `jenkins`, for example
 `jenkins_jenkins_home`. `make jenkins-down` removes containers and the network
@@ -349,43 +538,46 @@ Code-managed settings, including the configured administrator password and job
 definition, are reapplied on startup; dashboard edits to those settings may be
 overwritten. Rebuild the agent with `make jenkins-agent-up` after changing its
 Dockerfile. Deployment settings are described in the
-[deployment tutorial](ghcr-deployment.md). An unchanged `make jenkins-up` does not force a restart.
+[deployment ](ghcr-deployment.md). An unchanged `make jenkins-up` does not force a restart.
 
 The build agent mounts the host Docker socket for image builds and publishing.
 Make detects the socket group ID when starting the agent; see the
-[GHCR publishing tutorial](ghcr-deployment.md). Docker access gives trusted
+[GHCR publishing ](ghcr-deployment.md). Docker access gives trusted
 pipeline code control over the host Docker engine. No application data volumes
 are mounted directly into the agent. SonarQube connects to its network as
 described in the
-[SonarQube tutorial](sonarqube-setup.md); stop that stack before removing the Jenkins
-network. After publishing, the pipeline can deploy through SSH after approval;
-configure its two SSH credentials using [automated deployment](ghcr-deployment.md).
+[SonarQube ](sonarqube-setup.md); stop that stack before removing the Jenkins
+network. Successful main builds publish images and deploy through SSH automatically;
+configure the two SSH credentials using [automated deployment](ghcr-deployment.md).
+Feature and PR jobs stop after their quality gate. Email notifications are not
+implemented yet.
 
 ## Troubleshooting
 
-| Symptom | Check |
-| --- | --- |
-| Controller never becomes healthy | Inspect `make jenkins-logs` for plugin, JCasC or Job DSL errors. |
-| Public hostname fails but local port works | Check DNS, the Caddy site block and `sudo systemctl status caddy`. |
-| Agent remains offline | Check its node name, connection secret and `make jenkins-agent-logs`. |
-| Job waits for an agent | Confirm `jenkins-agent` is online and has label `arm64`. |
-| Jenkinsfile cannot be loaded | Check the repository URL, branch, committed script path and private-repository credential. |
-| Full verification fails | Inspect the first failing build/test command in the job console and available test reports. |
+| Symptom                                                         | Check                                                                                                                                     |
+| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Controller never becomes healthy                                | Inspect `make jenkins-logs` for plugin, JCasC or Job DSL errors.                                                                          |
+| Public hostname fails but local port works                      | Check DNS, the Caddy site block and `sudo systemctl status caddy`.                                                                        |
+| Agent remains offline                                           | Check its node name, connection secret and `make jenkins-agent-logs`.                                                                     |
+| Job waits for an agent                                          | Confirm `jenkins-agent` is online and has label `arm64`.                                                                                  |
+| Jenkinsfile cannot be loaded                                    | Check the repository URL, branch, committed script path and private-repository credential.                                                |
+| Full verification fails                                         | Inspect the first failing build/test command in the job console and available test reports.                                               |
+| SonarQube rejects the analysis upload or the dashboard is empty | Check the scanner output, project key and token using the [first analysis checklist](sonarqube-setup.md#confirm-the-first-main-analysis). |
 
 ## Command reference
 
 Run these commands from the repository root after configuring `.env`:
 
-| Command | Action |
-| --- | --- |
-| `make jenkins-config` | Validate Compose quietly. |
-| `make jenkins-up` | Build/start/wait for the controller only. |
-| `make jenkins-agent-up` | Build/start the agent with its configured connection secret. |
-| `make jenkins-ps` | Show container state. |
-| `make jenkins-logs` | Follow controller logs. |
-| `make jenkins-agent-logs` | Follow agent logs. |
-| `make jenkins-agent-check` | Check agent tools and cache permissions. |
-| `make jenkins-down` | Remove containers/network, retaining volumes. |
+| Command                    | Action                                                       |
+| -------------------------- | ------------------------------------------------------------ |
+| `make jenkins-config`      | Validate Compose quietly.                                    |
+| `make jenkins-up`          | Build/start/wait for the controller only.                    |
+| `make jenkins-agent-up`    | Build/start the agent with its configured connection secret. |
+| `make jenkins-ps`          | Show container state.                                        |
+| `make jenkins-logs`        | Follow controller logs.                                      |
+| `make jenkins-agent-logs`  | Follow agent logs.                                           |
+| `make jenkins-agent-check` | Check agent tools and cache permissions.                     |
+| `make jenkins-down`        | Remove containers/network, retaining volumes.                |
 
 References: [Jenkins Docker image](https://github.com/jenkinsci/docker),
 [JCasC](https://plugins.jenkins.io/configuration-as-code/),

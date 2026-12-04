@@ -32,13 +32,13 @@ Frontend:
 
 ## Choose how to run the project
 
-| Mode | What runs in Docker | What runs on your computer/VM |
-| --- | --- | --- |
-| Full Docker development | All application services and infrastructure, built from source | Browser |
-| Local application development | MongoDB, MinIO, Kafka and Eureka | Four business/gateway services and Angular |
-| All Java services locally | MongoDB, MinIO and Kafka | All five Java services and Angular |
-| Manual production | Published application images and infrastructure | Caddy on Ubuntu |
-| Jenkins deployment | Same production stack plus separate Jenkins/SonarQube stacks | Caddy on Ubuntu; deployment runs through SSH |
+| Mode                          | What runs in Docker                                            | What runs on your computer/VM                |
+| ----------------------------- | -------------------------------------------------------------- | -------------------------------------------- |
+| Full Docker development       | All application services and infrastructure, built from source | Browser                                      |
+| Local application development | MongoDB, MinIO, Kafka and Eureka                               | Four business/gateway services and Angular   |
+| All Java services locally     | MongoDB, MinIO and Kafka                                       | All five Java services and Angular           |
+| Manual production             | Published application images and infrastructure                | Caddy on Ubuntu                              |
+| Jenkins deployment            | Same production stack plus separate Jenkins/SonarQube stacks   | Caddy on Ubuntu; deployment runs through SSH |
 
 Run commands from the repository root unless a command changes directory.
 Local development modes share ports, so stop one mode before starting another.
@@ -49,7 +49,7 @@ Jenkins and SonarQube are not required to develop the application locally.
 Install Docker Engine with Compose, Git, Make and OpenSSL. For services running outside
 Docker, also install Java 21 and Node 24/npm. Chrome/Chromium is needed
 when running frontend tests. Production prerequisites are in the
-[manual deployment tutorial](docs/manual-deployment.md).
+[manual deployment ](docs/manual-deployment.md).
 
 For a fresh checkout, create the private environment files:
 
@@ -61,11 +61,11 @@ cp .env.local.example .env.local
 Preserve existing files when updating. Use different credentials on your laptop
 and production VM.
 
-| File | Purpose |
-| --- | --- |
-| `.env` | Docker service configuration and credentials; Jenkins/SonarQube settings when used |
-| `.env.local` | Host-local endpoints for Java services and Angular |
-| `.deploy/current/image-tag` | Active production image tag; never put `IMAGE_TAG` in `.env` |
+| File                        | Purpose                                                                            |
+| --------------------------- | ---------------------------------------------------------------------------------- |
+| `.env`                      | Docker service configuration and credentials; Jenkins/SonarQube settings when used |
+| `.env.local`                | Host-local endpoints for Java services and Angular                                 |
+| `.deploy/current/image-tag` | Active production image tag; never put `IMAGE_TAG` in `.env`                       |
 
 For local services connecting to Docker infrastructure, MongoDB and MinIO
 credentials in both environment files must agree. `.env.local` uses host
@@ -177,18 +177,18 @@ broker operations. See [Kafka events](docs/kafka-events.md) for event details.
 
 ## Port allocation
 
-| Component | Port |
-| --- | ---: |
-| Frontend / Caddy upstream | 6100 |
-| Gateway | 6200 |
-| User service | 6201 |
-| Product service | 6202 |
-| Media service | 6203 |
-| Eureka | 6204 |
-| MongoDB | 6210 |
-| MinIO API / console | 6220 / 6221 |
+| Component                        |               Port |
+| -------------------------------- | -----------------: |
+| Frontend / Caddy upstream        |               6100 |
+| Gateway                          |               6200 |
+| User service                     |               6201 |
+| Product service                  |               6202 |
+| Media service                    |               6203 |
+| Eureka                           |               6204 |
+| MongoDB                          |               6210 |
+| MinIO API / console              |        6220 / 6221 |
 | Kafka Docker / controller / host | 6230 / 6231 / 6232 |
-| Jenkins / SonarQube | 6300 / 6310 |
+| Jenkins / SonarQube              |        6300 / 6310 |
 
 Both Compose files read ports from `.env`; Angular reads frontend and gateway
 ports from `.env.local` through `npm start`. Docker Nginx uses fixed internal ports (frontend 6100, gateway 6200).
@@ -241,39 +241,44 @@ The script uses `.deploy/current` and `.deploy/rollback`, each containing a
 Compose file and `image-tag`. It keeps root `.env`, root Compose and keys
 unchanged. Backups are manual; container rollback does not reverse data changes.
 
-## Run CI and approved deployment with Jenkins
+## Run multibranch CI with Jenkins
 
-Follow these tutorials in order:
+Follow these s in order:
 
-1. [Jenkins setup](docs/jenkins-setup.md): controller, agent and configuration in code.
-2. [SonarQube setup](docs/sonarqube-setup.md): server, project, credentials and signed webhook.
-3. [Manual deployment](docs/manual-deployment.md): establish the first working production version.
-4. [GHCR deployment](docs/ghcr-deployment.md): registry credentials, SSH setup, publishing and deployment.
+1. [Manual deployment](docs/manual-deployment.md) establishes the first working production release.
+2. [Jenkins setup](docs/jenkins-setup.md) prepares the controller, agent and GitHub App.
+3. [SonarQube setup](docs/sonarqube-setup.md) prepares the analysis project, credentials and callback.
+4. [GHCR deployment](docs/ghcr-deployment.md) configures publishing and SSH, then activates CI and deployment.
 
-Images must be available for the initial manual deployment. The manual tutorial
+Images must be available for the initial manual deployment. The manual
 includes native image build/push commands; use them if no release exists yet.
 
-After configuration, start the tooling with:
-
-```bash
-make jenkins-up
-make jenkins-agent-up
-make sonarqube-up
-make jenkins-agent-check
-```
-
-Open `https://jenkins.yelmach.com`, run **ecom-ci**, and approve the release after
-publishing. SonarQube is available at `https://sonar.yelmach.com`.
+Follow the activation section in the GHCR guide for the first multibranch scan.
+Jenkins is available at `https://jenkins.yelmach.com` and SonarQube at
+`https://sonar.yelmach.com`.
 
 ```text
-Checkout → Build/test → SonarQube → Quality gate → Build/push images
-→ Manual approval → SSH → Apply Compose → Local health checks → Success or rollback
+Branch: Checkout → Build/test → Branch analysis → Quality gate
+PR: Checkout merged result → Build/test → Sonar analysis → Quality gate
 ```
 
-The pipeline currently uses the configured `deployment` branch and manual job
-execution. Local failures trigger one rollback attempt. Public-only check failures
-print warnings without failing an otherwise healthy deployment. GitHub triggers,
-automatic `main` deployment and external notifications are later work.
+One GitHub source discovers all repository branches and open same-repository
+PRs. A push to a branch with an open PR runs both branch CI and merged-result
+PR CI. Fork PRs are excluded. The workflow keeps ten builds per child job. Closed/deleted jobs are
+eligible for cleanup after seven days during indexing. Before testing a PR
+targeting main, [confirm the first main analysis](docs/sonarqube-setup.md#confirm-the-first-main-analysis).
+Use the same baseline check for other PR targets.
+
+The controller creates one multibranch job named **ecom-platfrom**, using the
+root `Jenkinsfile`. After tests and its quality gate pass, each new `main` commit
+builds/publishes images and deploys automatically, including direct pushes.
+Other branch jobs and PR jobs do not publish or deploy. Main builds queue so
+active deployment/rollback is not interrupted; other child jobs cancel
+superseded runs. Deployment uses the existing health-check/rollback script.
+Email notifications and mandatory public-HTTPS rollback checks are not implemented
+yet. Current public-only check failures produce warnings. Before relying on PR
+Sonar results, complete the merged-workspace compatibility validation in the
+[SonarQube ](docs/sonarqube-setup.md).
 
 Stop SonarQube before removing the Jenkins network:
 
