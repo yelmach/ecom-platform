@@ -12,6 +12,10 @@ pipeline {
         skipDefaultCheckout(true)
     }
 
+    triggers {
+        cron(env.BRANCH_NAME == 'main' ? 'TZ=Africa/Casablanca\n0 3 1 * *' : '')
+    }
+
     stages {
         stage('Build and analyze') {
             agent { label 'arm64' }
@@ -46,11 +50,12 @@ pipeline {
                                     set -eu
                                     export SONAR_TOKEN="$SONAR_AUTH_TOKEN"
                                     if [ -n "${CHANGE_ID:-}" ]; then
+                                        pr_head_commit=$(git rev-parse --verify 'ORIG_HEAD^{commit}')
                                         sonar-scanner -Dsonar.java.jdkHome="$JAVA_HOME" \
                                             -Dsonar.pullrequest.key="$CHANGE_ID" \
                                             -Dsonar.pullrequest.branch="$CHANGE_BRANCH" \
                                             -Dsonar.pullrequest.base="$CHANGE_TARGET" \
-                                            -Dsonar.scm.revision="$VERIFIED_COMMIT"
+                                            -Dsonar.scm.revision="$pr_head_commit"
                                     else
                                         sonar-scanner -Dsonar.java.jdkHome="$JAVA_HOME" \
                                             -Dsonar.branch.name="$BRANCH_NAME" \
@@ -81,6 +86,7 @@ pipeline {
                 allOf {
                     branch 'main'
                     not { changeRequest() }
+                    not { triggeredBy 'TimerTrigger' }
                 }
             }
             agent { label 'arm64' }
@@ -140,23 +146,64 @@ pipeline {
                             sshUserPrivateKey(credentialsId: 'oracle-deploy-key', keyFileVariable: 'DEPLOY_KEY', usernameVariable: 'DEPLOY_SSH_USER'),
                             file(credentialsId: 'oracle-known-hosts', variable: 'DEPLOY_KNOWN_HOSTS')
                         ]) {
-                            sh '''
-                                set +x
-                                set -eu
-                                incoming="$DEPLOY_DIR/.deploy/incoming"
-                                git archive "$VERIFIED_COMMIT" docker-compose.yml deploy/deploy.sh | \
-                                    ssh -i "$DEPLOY_KEY" -p "$DEPLOY_PORT" \
-                                        -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
-                                        -o UserKnownHostsFile="$DEPLOY_KNOWN_HOSTS" -o ConnectTimeout=10 \
-                                        "$DEPLOY_SSH_USER@$DEPLOY_HOST" \
-                                        "set -eu; umask 077; mkdir -p '$incoming'; trap 'rm -rf $incoming' EXIT; tar -xf - -C '$incoming'; bash '$incoming/deploy/deploy.sh' '$IMAGE_TAG' '$DEPLOY_DIR' '$incoming/docker-compose.yml'"
-                            '''
+                            script {
+                                def status = sh(returnStatus: true, script: '''
+                                    set +x
+                                    set -eu
+                                    incoming="$DEPLOY_DIR/.deploy/incoming"
+                                    git archive "$VERIFIED_COMMIT" docker-compose.yml deploy/deploy.sh | \
+                                        ssh -i "$DEPLOY_KEY" -p "$DEPLOY_PORT" \
+                                            -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+                                            -o UserKnownHostsFile="$DEPLOY_KNOWN_HOSTS" -o ConnectTimeout=10 \
+                                            "$DEPLOY_SSH_USER@$DEPLOY_HOST" \
+                                            "set -eu; umask 077; mkdir -p '$incoming'; trap 'rm -rf $incoming' EXIT; tar -xf - -C '$incoming'; bash '$incoming/deploy/deploy.sh' '$IMAGE_TAG' '$DEPLOY_DIR' '$incoming/docker-compose.yml'"
+                                ''')
+                                def outcomes = [
+                                    0: "Deployed ${env.IMAGE_TAG} to https://${env.DEPLOY_TARGET}.",
+                                    20: 'Image pull failed. The running release was untouched.',
+                                    21: 'Deployment failed. Rollback passed local and public health checks.',
+                                    22: 'Deployment failed. Rollback restored local health, but public HTTPS still fails.',
+                                    23: 'Deployment failed and rollback could not restore local health.'
+                                ]
+                                env.DEPLOYMENT_RESULT = outcomes[status] ?: "Deployment failed (exit ${status}). Check the console for recovery details."
+                                if (status != 0) {
+                                    error env.DEPLOYMENT_RESULT
+                                }
+                                echo env.DEPLOYMENT_RESULT
+                            }
                         }
                     }
                     post {
-                        success { echo "Deployed ${env.IMAGE_TAG} to https://${env.DEPLOY_TARGET}" }
-                        failure { echo 'Deployment failed. Check the rollback result in this build log.' }
                         aborted { echo 'Deployment interrupted. Check production health before retrying.' }
+                    }
+                }
+            }
+        }
+    }
+
+    post {
+        always {
+            script {
+                def result = currentBuild.currentResult
+                if (result in ['SUCCESS', 'FAILURE', 'UNSTABLE']) {
+                    def recipient = env.JENKINS_EMAIL_ADDRESS?.trim()
+                    if (!recipient) {
+                        echo 'Build email skipped. Set JENKINS_EMAIL_ADDRESS on the controller.'
+                        return
+                    }
+                    catchError(buildResult: 'SUCCESS', stageResult: 'SUCCESS', catchInterruptions: false,
+                        message: 'Could not send the Jenkins build email') {
+                        emailext(
+                            to: recipient,
+                            subject: "[Jenkins] ${result} ${env.JOB_NAME} #${env.BUILD_NUMBER}",
+                            mimeType: 'text/plain',
+                            body: """Build: ${env.JOB_NAME} #${env.BUILD_NUMBER}
+Result: ${result}
+Revision: ${env.VERIFIED_COMMIT ?: 'Unavailable'}
+Deployment: ${env.DEPLOYMENT_RESULT ?: 'No deployment result'}
+Console: ${env.BUILD_URL}console
+"""
+                        )
                     }
                 }
             }

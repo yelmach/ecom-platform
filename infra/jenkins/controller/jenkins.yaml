@@ -1,5 +1,10 @@
 jenkins:
   numExecutors: 0
+  globalNodeProperties:
+    - envVars:
+        env:
+          - key: "JENKINS_EMAIL_ADDRESS"
+            value: "${JENKINS_EMAIL_ADDRESS}"
   securityRealm:
     local:
       allowsSignup: false
@@ -36,6 +41,13 @@ unclassified:
         credentialsId: "sonarqube-token"
   location:
     url: "${JENKINS_PUBLIC_URL}"
+    adminAddress: "${JENKINS_EMAIL_ADDRESS}"
+  email-ext:
+    mailAccount:
+      smtpHost: "smtp.gmail.com"
+      smtpPort: "587"
+      credentialsId: "gmail-smtp"
+      useTls: true
 
 jobs:
   - file: /usr/share/jenkins/config/jobs/ecom-platfrom.groovy

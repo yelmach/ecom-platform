@@ -1,16 +1,23 @@
-# Tutorial: deploy manually on Oracle Cloud
+# deploy manually on Oracle Cloud
 
 Target: Ubuntu 24 on Oracle Ampere A1 (ARM64), with Caddy installed directly
-on Ubuntu. Public URL: `https://ecom.yelmach.com`.
+on Ubuntu. Public URL: `https://ecom.yelmach.com`. Use your own domains,
+GitHub owner and repository when reproducing the setup on another account.
+
+This is the first guide in the production setup. By the end, the application
+will be reachable over HTTPS and `.deploy/current` will record the Compose file
+and image tag that Jenkins can use for rollback. Continue with
+[Jenkins setup](jenkins-setup.md), [SonarQube setup](sonarqube-setup.md), and
+[automated deployment](ghcr-deployment.md), in that order.
 
 ## Configuration layout
 
-| Workflow | Compose file | Environment |
-| --- | --- | --- |
-| Initial production setup | `docker-compose.yml` | `.env` from `.env.example` |
-| Production after automated deployment | `.deploy/current/docker-compose.yml` | Root `.env` plus `.deploy/current/image-tag` |
-| Docker development | `docker-compose.dev.yml` | `.env` from `.env.example` |
-| IDE development | Infrastructure from development Compose | `.env.local` from `.env.local.example` |
+| Workflow                              | Compose file                            | Environment                                  |
+| ------------------------------------- | --------------------------------------- | -------------------------------------------- |
+| Initial production setup              | `docker-compose.yml`                    | `.env` from `.env.example`                   |
+| Production after automated deployment | `.deploy/current/docker-compose.yml`    | Root `.env` plus `.deploy/current/image-tag` |
+| Docker development                    | `docker-compose.dev.yml`                | `.env` from `.env.example`                   |
+| IDE development                       | Infrastructure from development Compose | `.env.local` from `.env.local.example`       |
 
 Only `.env` (Docker) and `.env.local` (manual local services) are used, with
 matching committed `.example` templates. The default `make` starts Docker
@@ -24,14 +31,40 @@ It starts with its own data, not a copy of the development database or uploads.
 
 ## 1. Prepare the VM checkout and environment
 
-Install Docker Engine, the Docker Compose plugin, Git, Make, and OpenSSL if
-they are missing. Use an account authorized to run Docker. Clone this repository
-on the VM and run subsequent commands from its root directory.
+Start with SSH access to an Ubuntu 24.04 ARM64 VM, a public IPv4 address,
+and access to the DNS zone for your domains. For a clean host, follow the
+[Docker Engine installation for Ubuntu](https://docs.docker.com/engine/install/ubuntu/)
+and include the Buildx and Compose plugins. Install [Caddy as an Ubuntu
+service](https://caddyserver.com/docs/install#debian-ubuntu-raspbian). Install
+the remaining command-line tools and perform these checks as the account that
+will own the checkout and run deployments (shown as `ubuntu` in this ):
 
 ```bash
-cp .env.example .env
+sudo apt update
+sudo apt install git make openssl curl
+uname -m
+docker info --format '{{.ServerVersion}}'
+docker compose version
+systemctl is-active caddy
+```
+
+Expect `aarch64` and an active Caddy service. If Docker reports a socket
+permission error, follow [Docker's Linux post-install steps](https://docs.docker.com/engine/install/linux-postinstall/)
+for your trusted deployment account, then reconnect over SSH.
+
+For a fresh checkout, run:
+
+```bash
+mkdir -p ~/apps
+cd ~/apps
+git clone --branch main https://github.com/yelmach/ecom-platform.git
+cd ecom-platform
+(umask 077; cp -n .env.example .env)
 chmod 600 .env
 ```
+
+Use your existing checkout if you already have one. Run the remaining VM
+commands from that directory.
 
 Edit `.env` and fill in:
 
@@ -99,7 +132,9 @@ token that has `write:packages`, then run from the repository root:
 ```bash
 docker login ghcr.io -u yelmach
 registry_prefix=ghcr.io/yelmach
-image_tag=$(git rev-parse --short=12 HEAD)
+(
+set -eu
+image_tag=$(git rev-parse HEAD | cut -c1-12)
 for component in discovery-service gateway-service user-service product-service media-service frontend; do
     context="backend/$component"
     if [ "$component" = frontend ]; then context=frontend; fi
@@ -107,19 +142,21 @@ for component in discovery-service gateway-service user-service product-service 
     docker push "$registry_prefix/ecom-$component:$image_tag"
 done
 printf 'Published tag: %s\n' "$image_tag"
+)
 ```
 
 Use a registry prefix matching `GHCR_PREFIX` in `.env`. Docker builds for its
 host architecture; this command on an x86 machine does not produce ARM64 images.
-Use a tag corresponding to a committed source revision. For publishing through
-Jenkins instead, follow [GHCR deployment](ghcr-deployment.md).
+Build from a clean checkout of the commit you intend to deploy. Jenkins takes
+over publishing after the initial healthy release is recorded.
 
 Each image must contain `linux/arm64`; include `linux/amd64` too if you want the
 same release to run on x86 machines. Infrastructure images must also support the VM architecture.
 
 The six images must exist before deployment. Tags can be overwritten on reruns.
-The [GHCR deployment tutorial](ghcr-deployment.md) explains publishing through
-Jenkins and deploying with approval, SSH, health checks and rollback.
+The [GHCR deployment ](ghcr-deployment.md) explains publishing through
+Jenkins and deploying automatically from `main` over SSH, with health checks
+and rollback.
 
 For private GHCR packages, create a GitHub personal access token (classic) with
 `read:packages`, granting access to the packages (and organization SSO if
@@ -163,7 +200,10 @@ works. Do not switch to Flexible, which uses HTTP to the origin.
 
 ## 5. Deploy once the images are published
 
-Save the published image tag separately; it does not belong in `.env`:
+For the first deployment only, save the Compose file and the common tag of the
+six published images. Replace `YOUR_PUBLISHED_IMAGE_TAG` below with the tag
+printed in step 3 or the tag you selected from the registry. For an existing
+healthy deployment, keep its current records and use the release script for updates.
 
 ```bash
 mkdir -p .deploy/current
@@ -206,6 +246,7 @@ curl -fsS https://ecom.yelmach.com/products
 The health endpoint checks frontend availability; product listing also exercises
 the gateway, Eureka routing, product service, and database. Open the public site
 and verify registration/login, product CRUD, images, and avatars as you did locally.
+Once these checks pass, the saved files are ready for automated rollback.
 Use Compose `logs` with the active file and tag for troubleshooting. A 502/503 immediately after startup may
 need a brief retry while Eureka's registry caches populate; persistent failures
 need investigation.
@@ -234,8 +275,8 @@ IMAGE_TAG="$(cat .deploy/current/image-tag)" docker compose --env-file .env --pr
   or gateway ports change, update the config and rebuild/publish the image.
   Keep deployment configuration at the same revision as the release images.
 - Deployment is run directly through the script or Jenkins; see
-  [automated deployment](ghcr-deployment.md). External notifications remain
-  separate work.
+  [automated deployment](ghcr-deployment.md). Configure Gmail for Jenkins build
+  results using the [Jenkins guide](jenkins-setup.md#configure-build-email).
 
 References: [Caddy reverse proxy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy),
 [GitHub Container Registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry),

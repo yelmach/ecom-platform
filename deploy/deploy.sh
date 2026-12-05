@@ -15,21 +15,33 @@ compose() {
         --project-directory "$PWD" -f "$folder/docker-compose.yml" "$@"
 }
 
-# Check the frontend and product API.
-check_url() {
-    curl -fsS --max-time 5 "$1/healthz" | grep -qx ok &&
-    curl -fsS --max-time 5 -o /dev/null -w '%{content_type}' "$1/products" | grep -q '^application/json'
+# Bound the whole retry loop, including request time.
+wait_for_health() {
+    timeout 60s bash -o pipefail -s -- "$1" <<'BASH'
+url=$1
+until health=$(curl -fsS --max-time 5 -w '\n%{http_code}' "$url/healthz") &&
+    [[ $health == $'ok\n200' || $health == $'ok\n\n200' ]] &&
+    curl -fsS --max-time 5 -o /dev/null -w '%{http_code} %{content_type}' "$url/products" |
+        grep -Eq '^200 application/json([[:space:]]*;|$)'
+do
+    sleep 5
+done
+BASH
 }
 
-# Allow about a minute for local requests to start working.
-healthy() {
-    local address deadline=$((SECONDS + 60))
+start_release() {
+    local address
+    compose "$1" up -d --no-build --pull never --remove-orphans --wait --wait-timeout 300 || return 1
     address=$(compose "$1" port frontend 6100) || return 1
-    while ((SECONDS < deadline)); do
-        if check_url "http://$address"; then return 0; fi
-        sleep 5
-    done
-    return 1
+    wait_for_health "http://$address"
+}
+
+public_healthy() {
+    local gateway url
+    gateway=$(compose "$1" ps -q gateway-service) || return 1
+    url=$(docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$gateway" |
+        sed -n 's/^CORS_ALLOWED_ORIGINS=//p') || return 1
+    [[ $url == https://?* ]] && wait_for_health "${url%/}"
 }
 
 # 1. Save the current version, then prepare the new version.
@@ -47,30 +59,30 @@ printf '%s\n' "$new_tag" > "$current/image-tag"
 if ! compose "$current" pull; then
     cp "$rollback/docker-compose.yml" "$rollback/image-tag" "$current/"
     echo 'Image pull failed; running containers were not changed.' >&2
-    exit 1
+    exit 20
 fi
 
-# 3. Deploy the whole stack and check local health.
-if compose "$current" up -d --no-build --pull never --remove-orphans --wait --wait-timeout 300 && healthy "$current"; then
-    echo "DEPLOYMENT SUCCEEDED: $new_tag"
-
-    # Public failures are warnings, not reasons to roll back.
-    if gateway=$(compose "$current" ps -q gateway-service) &&
-       public_url=$(docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$gateway" | sed -n 's/^CORS_ALLOWED_ORIGINS=//p') &&
-       check_url "${public_url%/}"; then
-        echo 'Public checks passed.'
-    else
-        echo 'WARNING: public checks failed; deployment remains successful.'
+# 3. Deploy the stack and require both local and public health.
+if start_release "$current"; then
+    if public_healthy "$current"; then
+        echo "DEPLOYMENT SUCCEEDED: $new_tag"
+        exit 0
     fi
-    exit 0
+    echo 'Public HTTPS checks failed.' >&2
+else
+    echo 'Compose startup or local health checks failed.' >&2
 fi
 
 # 4. If deployment failed, run the saved rollback version once.
 echo 'Deployment failed. Rolling back.'
-if compose "$rollback" up -d --no-build --pull never --remove-orphans --wait --wait-timeout 300 && healthy "$rollback"; then
+if start_release "$rollback"; then
     cp "$rollback/docker-compose.yml" "$rollback/image-tag" "$current/"
-    echo 'ROLLBACK SUCCEEDED'
-else
-    echo 'ROLLBACK FAILED' >&2
+    if public_healthy "$rollback"; then
+        echo 'ROLLBACK SUCCEEDED: local and public checks passed.'
+        exit 21
+    fi
+    echo 'ROLLBACK RESTORED LOCALLY: public HTTPS checks still fail.' >&2
+    exit 22
 fi
-exit 1
+echo 'ROLLBACK FAILED' >&2
+exit 23
