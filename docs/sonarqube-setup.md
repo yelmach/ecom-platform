@@ -10,7 +10,7 @@ PR: Checkout merged result → Build/test → Sonar analysis → Quality gate
 ```
 
 The Oracle VM uses native ARM64 images. Compose selects SonarQube Community
-Build `26.6.0.123539-community` plus branch plugin `26.6.0`, and PostgreSQL
+Build `26.11.0.134175-community` plus branch plugin `26.11.0`, and PostgreSQL
 `17.11-bookworm`. The local Dockerfile checks the plugin/UI release checksums.
 Docker pulls the matching host architecture. Base references do not pin image
 digests; a publisher can update the content behind a tag.
@@ -48,7 +48,7 @@ Do not override these variables without retaining their agent arguments.
 Keep the SonarQube and plugin major/minor versions matched. Both downloads use
 checksums from the pinned plugin release. Update versions and checksums together
 when maintaining the Dockerfile. The extension is maintained by the community,
-not SonarSource; follow its [version-specific installation instructions](https://github.com/mc1arke/sonarqube-community-branch-plugin/blob/26.6.0/README.md).
+not SonarSource; follow its [version-specific installation instructions](https://github.com/mc1arke/sonarqube-community-branch-plugin/blob/26.11.0/README.md).
 
 Compose persists PostgreSQL, search data, and logs. Plugins are managed through
 the image, so do not mount an existing extensions volume over the packaged JAR.
@@ -101,10 +101,9 @@ changing `.env` does not rotate an existing PostgreSQL user's password.
 
 ## 3. Start Jenkins, then SonarQube
 
-For a fresh installation, run the commands below. For an existing installation,
-confirm its database is compatible with the selected server version first. If
-intentionally replacing newer server data with an empty installation, follow
-section 9 before starting SonarQube, then continue with section 4.
+For a fresh installation, run the commands below. To preserve data from an
+existing installation, follow [Upgrade an existing instance](#upgrade-an-existing-instance).
+For an intentional clean reset, follow [Reset an existing instance](#9-reset-an-existing-instance).
 
 ```bash
 make jenkins-up
@@ -125,7 +124,7 @@ the [GHCR publishing ](ghcr-deployment.md).
 The build downloads the base images and verifies the plugin/UI checksums.
 The first startup initializes the database and search indexes. `sonarqube-up`
 waits up to seven minutes for healthy services. Expect both services healthy,
-system status `"status":"UP"`, and server version `26.6.0.123539`. If the port
+system status `"status":"UP"`, and server version `26.11.0.134175`. If the port
 differs in `.env`, substitute that port in the curl commands. On failure,
 inspect `make sonarqube-logs` for database,
 Elasticsearch or host-limit errors; keep Elasticsearch bootstrap checks enabled.
@@ -166,7 +165,7 @@ Settings, set the server base URL to `https://sonar.yelmach.com`. This gives use
 public links while scanners and callbacks communicate inside Docker.
 
 Accept the third-party plugin notice if displayed. Check the installed plugin
-or system information for community branch plugin `26.6.0`; inspect startup
+or system information for community branch plugin `26.11.0`; inspect startup
 logs if it is missing. A running server alone does not establish that the
 extension and both Java agents loaded successfully.
 
@@ -375,22 +374,6 @@ is released. Restart Jenkins first. `down` preserves volumes; do not use `-v`
 for the real installation. SonarQube's project configuration and history are in
 PostgreSQL. Search data and logs have their own named volumes; the extension is baked into the image.
 
-A database backup can be written outside the checkout:
-
-```bash
-mkdir -p "$HOME/sonarqube-backups"
-chmod 700 "$HOME/sonarqube-backups"
-docker compose --env-file .env -f infra/sonarqube/docker-compose.yml \
-  exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' \
-  > "$HOME/sonarqube-backups/sonarqube.dump"
-```
-
-Protect the dump and back up Jenkins home and any custom SonarQube extensions.
-Before changing image versions, take a backup and test the upgrade.
-Database migrations can prevent rollback to an older server image without a
-matching database restore. Record the image tags and running image digests
-with the backup metadata.
-
 To scan manually from a development machine, install the same CLI on `PATH`
 and Java 21 with `JAVA_HOME` set. Run `make verify` first, then run
 `make sonar-scan` with `SONAR_HOST_URL` and `SONAR_TOKEN` supplied through the
@@ -399,6 +382,71 @@ process environment. This target uses the static paths in
 For manual branch analysis, add the explicit `sonar.branch.name` parameter to
 the scanner invocation so the selected checkout is attributed to the correct
 branch. Only successful main branch builds continue to publishing and deployment.
+
+## Upgrade an existing instance
+
+SonarQube Community Build supports a direct update from 26.6 to 26.11.
+Upgrade the base image, branch plugin JAR, and plugin web UI together.
+Keep PostgreSQL and the named data volumes for this upgrade. See
+[SonarQube's upgrade path](https://docs.sonarsource.com/sonarqube-community-build/server-update-and-maintenance/update/determine-path).
+
+1. Build the new image while the old service is still running.
+
+   ```bash
+   make sonarqube-config
+   make sonarqube-build
+   ```
+
+2. Record the old image version and back up PostgreSQL outside the checkout.
+   Test migration using a restore of that backup on a separate instance with
+   its own database and volumes. Keep that instance off the production Jenkins
+   network and prevent it from sending notifications to GitHub or Jenkins.
+   Repeat the backup during the live maintenance window once running analyses
+   have finished and SonarQube is stopped. Keep PostgreSQL running for the dump.
+
+   ```bash
+   (
+     set -eu
+     umask 077
+     mkdir -p "$HOME/sonarqube-backups"
+     backup="$HOME/sonarqube-backups/sonarqube-$(date +%Y%m%d-%H%M%S).dump"
+     docker compose --env-file .env -f infra/sonarqube/docker-compose.yml \
+       exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > "$backup"
+     docker compose --env-file .env -f infra/sonarqube/docker-compose.yml \
+       exec -T postgres pg_restore --list < "$backup" > /dev/null
+     printf 'Saved database backup to %s\n' "$backup"
+   )
+   ```
+
+3. In the live maintenance window, let Jenkins builds that use SonarQube finish
+   and avoid starting another one. Stop just SonarQube before the final backup.
+   After the dump succeeds, bring up the new server without waiting for the
+   health check, since database migration may require a browser confirmation.
+
+   ```bash
+   docker compose --env-file .env -f infra/sonarqube/docker-compose.yml stop sonarqube
+   # Repeat the backup commands in step 2 here before starting the new server.
+   docker compose --env-file .env -f infra/sonarqube/docker-compose.yml \
+     up -d --no-deps --no-build --force-recreate --renew-anon-volumes sonarqube
+   ```
+
+   The base image declares an anonymous volume at `/opt/sonarqube/extensions`.
+   Renewing anonymous volumes lets Docker populate it with the new image's
+   plugin JAR. The named PostgreSQL, search, and log volumes are preserved.
+   If a local override mounts a named volume or bind mount over
+   `/opt/sonarqube/extensions`, remove that mapping from the override before
+   recreating the service.
+
+4. Open `https://sonar.yelmach.com/setup` and complete the database upgrade if
+   prompted. Wait for the server status to become `UP`, then confirm the
+   version, project history, and branch plugin. In your account's **Appearance**
+   settings, choose **Dark**. Run an existing Jenkins PR job and confirm the
+   gate returns to Jenkins and SonarQube posts its check and summary in GitHub.
+   [SonarQube Docker update steps](https://docs.sonarsource.com/sonarqube-community-build/server-update-and-maintenance/update/update)
+
+To revert after a database migration, restore the pre-upgrade backup into a clean
+database for the old SonarQube image. Use fresh search data for that restored
+instance so the indexes rebuild from the restored database.
 
 ## 9. Reset an existing instance
 
