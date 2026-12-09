@@ -6,23 +6,23 @@ Create a feature branch from current `main`. Deliver Product Service, MongoDB, a
 
 ### 1. Add categories
 
-- [ ] Add `category` to the existing product document and API. Define the fixed options in Product Service: Phones, Tablets, Laptops, Desktop PCs, Monitors, Keyboards, mouse, Audio, Storage, Networking, and Accessories. Use stable lowercase IDs, including `desktop-pcs` and `mouse`.
-- [ ] Require a valid category on create and validate it when supplied on update. Preserve it on media-only updates. Keep legacy products under **All categories** and display **Uncategorized** where needed.
+- [x] Add `category` to the existing product document and API. Define the fixed options in Product Service: Phones, Tablets, Laptops, Desktop PCs, Monitors, Keyboards, mouse, Audio, Storage, Networking, and Accessories. Use stable lowercase IDs, including `desktop-pcs` and `mouse`.
+- [x] Require a valid category on create and validate it when supplied on update. Preserve it on media-only updates. Keep legacy products under **All categories** and display **Uncategorized** where needed.
 
 ### 2. Extend `GET /products`
 
-- [ ] Add `q`, `category`, `minPrice`, `maxPrice`, and `sort`. Keep `content` and `page`, zero-based paging, and a default size of **20**. Accept explicit sizes from 1 to 100. Keep seller listing and product details as they are.
-- [ ] Search the title only. Trim and escape the query, then match it as a case-insensitive word prefix. Treat multiple words as a phrase: `mechanical key` matches “Mechanical Keyboard.”
-- [ ] Combine one exact category and optional inclusive price bounds in MongoDB. Allow `newest` (default), `priceAsc`, and `priceDesc`. Break ties by product ID and use the same filters for counting. Check query plans and add useful indexes.
-- [ ] Return `400` for invalid filters or pagination and an empty page for valid queries with no matches.
+- [x] Add `q`, `category`, `minPrice`, `maxPrice`, and `sort`. Keep `content` and `page`, zero-based paging, and a default size of **20**. Accept explicit sizes from 1 to 100. Keep seller listing and product details as they are.
+- [x] Search the title only. Trim and escape the query, then match it as a case-insensitive word prefix. Treat multiple words as a phrase: `mechanical key` matches “Mechanical Keyboard.”
+- [x] Combine one exact category and optional inclusive price bounds in MongoDB. Allow `newest` (default), `priceAsc`, and `priceDesc`. Break ties by product ID and use the same filters for counting. Check query plans and add useful indexes.
+- [x] Return `400` for invalid filters or pagination and an empty page for valid queries with no matches.
 
 ### 3. Update Angular
 
-- [ ] Match the shop and seller forms to the backend API. Make the design clear, responsive, and accessible.
+- [x] Match the shop and seller forms to the backend API. Make the design clear, responsive, and accessible.
 
 ### 4. Add tests
 
-- [ ] Add tests for the backend and frontend changes in this phase.
+- [x] Add tests for the backend and frontend changes in this phase.
 
 ## Phase 2 — Order service setup and database design
 
