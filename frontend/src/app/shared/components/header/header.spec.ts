@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed, fakeAsync, flush } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { MatDialog } from '@angular/material/dialog';
 import { signal } from '@angular/core';
 import { of, Subject, throwError } from 'rxjs';
@@ -7,6 +7,7 @@ import { of, Subject, throwError } from 'rxjs';
 import { Header } from './header';
 import { AuthService } from '../../../core/services/auth.service';
 import { MediaService } from '../../../core/services/media.service';
+import { FilterResetService } from '../../../core/services/filter-reset.service';
 import { User } from '../../../core/models/user';
 import { ProfileImageResponse } from '../../../core/models/media';
 import { ProfileDialog } from '../user-profile/user-profile';
@@ -60,6 +61,16 @@ describe('Header Component', () => {
   it('should create the component', () => {
     fixture.detectChanges();
     expect(component).toBeTruthy();
+  });
+
+  it('requests a filter reset when the 01Market link is clicked', () => {
+    spyOn(TestBed.inject(Router), 'navigateByUrl').and.resolveTo(true);
+    const reset = spyOn(TestBed.inject(FilterResetService), 'reset');
+    fixture.detectChanges();
+
+    fixture.nativeElement.querySelector('.brand').click();
+
+    expect(reset).toHaveBeenCalledTimes(1);
   });
 
   describe('Avatar Effect', () => {

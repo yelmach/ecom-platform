@@ -44,7 +44,9 @@ describe('NewProduct Component', () => {
       'createProduct',
       'updateProduct',
       'getSingleProduct',
+      'getCategories',
     ]);
+    productServiceSpy.getCategories.and.returnValue(of([{ id: 'keyboards', label: 'Keyboards' }]));
     mediaServiceSpy = jasmine.createSpyObj('MediaService', [
       'uploadProductImages',
       'getProductImages',
@@ -86,6 +88,17 @@ describe('NewProduct Component', () => {
       expect(component.isEditMode()).toBeFalse();
       expect(component.productForm.invalid).toBeTrue();
       expect(component.images().length).toBe(0);
+    });
+
+    it('requires choosing a category on create and renders the server options', () => {
+      component.productForm.patchValue({ name: 'Keyboard', price: 50, quantity: 2 });
+      expect(component.productForm.controls.category.hasError('required')).toBeTrue();
+      expect(component.isSubmitDisabled()).toBeTrue();
+      const select: HTMLSelectElement = fixture.nativeElement.querySelector('select[formControlName="category"]');
+      select.value = 'keyboards';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      expect(component.productForm.controls.category.value).toBe('keyboards');
+      expect(component.isSubmitDisabled()).toBeFalse();
     });
 
     it('should validate minimum price and quantity', () => {
@@ -168,6 +181,7 @@ describe('NewProduct Component', () => {
       const validFormPayload = {
         name: 'New Item',
         description: 'Details',
+        category: 'keyboards',
         price: 15.0,
         quantity: 5,
       };
@@ -290,7 +304,7 @@ describe('NewProduct Component', () => {
       activatedRouteStub.snapshot.paramMap.get.and.returnValue('prod-123');
 
       // Setup mock returns for the initialization calls
-      productServiceSpy.getSingleProduct.and.returnValue(of(mockProduct));
+      productServiceSpy.getSingleProduct.and.returnValue(of({ ...mockProduct, category: 'keyboards' }));
       mediaServiceSpy.getProductImages.and.returnValue(of(mockImagesResponse));
       mediaServiceSpy.getOrderedProductImages.and.returnValue(mockMediaImages);
 
@@ -308,6 +322,7 @@ describe('NewProduct Component', () => {
       expect(component.productForm.value).toEqual({
         name: 'Test Product',
         description: 'A great product',
+        category: 'keyboards',
         price: 99.99,
         quantity: 10,
       });
@@ -317,6 +332,48 @@ describe('NewProduct Component', () => {
       expect(component.images()[0].mediaId).toBe('media-1');
       expect(component.images()[0].url).toBe('http://example.com/image.jpg');
       expect(component.images()[0].file).toBeNull(); // Existing images have no File object
+    });
+
+    it('shows the original category when options are unavailable and omits it from an unchanged category update', () => {
+      productServiceSpy.getCategories.and.returnValue(of([]));
+      const categorizedProduct = { ...mockProduct, category: 'keyboards' };
+      productServiceSpy.getSingleProduct.and.returnValue(of(categorizedProduct));
+      productServiceSpy.updateProduct.and.returnValue(of(categorizedProduct));
+
+      const editFixture = TestBed.createComponent(NewProduct);
+      editFixture.detectChanges();
+      const editor = editFixture.componentInstance;
+      const select: HTMLSelectElement = editFixture.nativeElement.querySelector('select[formControlName="category"]');
+      expect(select.value).toBe('keyboards');
+      expect(select.selectedOptions[0].textContent?.trim()).toBe('keyboards');
+      expect(editor.isSubmitDisabled()).toBeTrue();
+
+      editor.productForm.controls.name.setValue('Updated name');
+      editor.onSubmit();
+
+      const [id, update] = productServiceSpy.updateProduct.calls.mostRecent().args;
+      expect(id).toBe('prod-123');
+      expect(update.name).toBe('Updated name');
+      expect(update.category).toBeUndefined();
+    });
+
+    it('requires a category when editing a legacy product and saves the selection', () => {
+      productServiceSpy.getSingleProduct.and.returnValue(of(mockProduct));
+      const editFixture = TestBed.createComponent(NewProduct);
+      editFixture.detectChanges();
+      const editor = editFixture.componentInstance;
+      const select: HTMLSelectElement = editFixture.nativeElement.querySelector('select[formControlName="category"]');
+      expect(select.selectedOptions[0].textContent?.trim()).toBe('Choose a category');
+      expect(editor.isSubmitDisabled()).toBeTrue();
+      productServiceSpy.updateProduct.and.returnValue(of({ ...mockProduct, category: 'keyboards' }));
+
+      editor.productForm.controls.category.setValue('keyboards');
+      editor.onSubmit();
+
+      const [id, update] = productServiceSpy.updateProduct.calls.mostRecent().args;
+      expect(id).toBe('prod-123');
+      expect(update.category).toBe('keyboards');
+      expect(update.mediaIds).toEqual(['media-1']);
     });
 
     describe('Unsaved Changes Detection', () => {

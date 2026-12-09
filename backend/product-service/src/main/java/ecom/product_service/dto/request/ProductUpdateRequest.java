@@ -2,9 +2,11 @@ package ecom.product_service.dto.request;
 
 import java.util.List;
 
+import ecom.product_service.model.ProductCategory;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
@@ -17,6 +19,9 @@ public class ProductUpdateRequest {
 
     @Size(max = 2000, message = "Description cannot exceed 2000 characters")
     private String description;
+
+    @NotNull
+    private ProductCategory category;
 
     @DecimalMin(value = "0.01", message = "Price must be greater than 0")
     private Double price;

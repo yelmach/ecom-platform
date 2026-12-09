@@ -7,6 +7,7 @@ import java.util.List;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.annotation.LastModifiedDate;
+import org.springframework.data.mongodb.core.index.CompoundIndex;
 import org.springframework.data.mongodb.core.mapping.Document;
 
 import jakarta.validation.constraints.DecimalMin;
@@ -20,6 +21,10 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 @Document(collection = "products")
+@CompoundIndex(name = "catalog_newest", def = "{'createdAt': -1, '_id': 1}")
+@CompoundIndex(name = "catalog_category_newest", def = "{'category': 1, 'createdAt': -1, '_id': 1}")
+@CompoundIndex(name = "catalog_price", def = "{'price': 1, '_id': 1}")
+@CompoundIndex(name = "catalog_category_price", def = "{'category': 1, 'price': 1, '_id': 1}")
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -35,6 +40,9 @@ public class Product {
 
     @Size(max = 2000, message = "Description cannot exceed 2000 characters")
     private String description;
+
+    @NotNull(message = "Categorie must be selected")
+    private String category;
 
     @NotNull(message = "Price is required")
     @DecimalMin(value = "0.01", message = "Price must be greater than 0")

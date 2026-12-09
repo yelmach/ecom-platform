@@ -1,0 +1,135 @@
+:host {
+  display: block;
+}
+
+.filter-panel {
+  padding: 20px;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-large);
+  background: var(--mat-sys-surface-container-highest);
+  box-shadow: var(--mat-sys-level1);
+  color: var(--mat-sys-on-surface);
+
+  h2 {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    letter-spacing: 1px;
+    margin: 0 0 20px;
+    font: var(--mat-sys-title-medium);
+    font-weight: 700;
+
+    mat-icon {
+      display: grid;
+      flex: none;
+      place-items: center;
+      width: 34px;
+      height: 34px;
+      border-radius: var(--mat-sys-corner-medium);
+      background: var(--mat-sys-primary-container);
+      color: var(--mat-sys-on-primary-container);
+      font-size: 20px;
+    }
+  }
+
+  form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 25px;
+
+    .filter-actions {
+      margin-top: 10%;
+    }
+  }
+}
+
+.filter-field {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-label-large);
+
+  input,
+  select {
+    width: 100%;
+    min-width: 0;
+    min-height: 40px;
+    padding: 0 10px;
+    border: 1px solid var(--mat-sys-outline-variant);
+    border-radius: var(--mat-sys-corner-medium);
+    background: var(--mat-sys-surface-container-high);
+    color: var(--mat-sys-on-surface);
+    font: var(--mat-sys-body-medium);
+
+    &:focus-visible {
+      outline: 2px solid var(--mat-sys-primary);
+      outline-offset: 1px;
+    }
+  }
+}
+
+.filter-panel input::placeholder {
+  color: var(--mat-sys-on-surface-variant);
+  opacity: 1;
+}
+
+.price-filter {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+
+  legend {
+    padding: 0;
+    margin-bottom: 6px;
+    font: var(--mat-sys-label-large);
+  }
+}
+
+.price-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+
+  .filter-field {
+    font: var(--mat-sys-label-medium);
+  }
+}
+
+.filter-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 12px;
+  border-top: 1px solid var(--mat-sys-outline-variant);
+
+  button[type='submit'] {
+    flex: 1;
+  }
+}
+
+.filter-error {
+  margin: 8px 0 0;
+  color: var(--mat-sys-error);
+  font: var(--mat-sys-body-small);
+}
+
+.category-status {
+  margin-top: 12px;
+
+  p {
+    margin: 0;
+  }
+}
+
+@media (480px <= width < 768px) {
+  .filter-panel form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .price-filter,
+  .filter-actions {
+    grid-column: 1 / -1;
+  }
+}

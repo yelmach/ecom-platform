@@ -1,29 +1,88 @@
 <div class="product-list-container">
-  <div class="product-grid">
-    @for (product of products(); track product.id) {
-      <div class="product-card">
-        <div class="product-image">
-          <img [src]="getProductImageUrl(product)" [alt]="product.name" />
-        </div>
-        <div class="product-info">
-          <h3 class="product-name">{{ product.name }}</h3>
-          <div class="feet">
-            <p class="product-price">{{ product.price | currency }}</p>
-            <button matButton (click)="openProductDetails(product)">
-              View detail
-              <mat-icon iconPositionEnd>arrow_forward</mat-icon>
-            </button>
-          </div>
-        </div>
-      </div>
-    }
+  <div class="catalog-sidebar" cdkScrollable>
+    <form
+      class="catalog-search"
+      role="search"
+      matAutocompleteOrigin
+      #searchOrigin="matAutocompleteOrigin"
+      (submit)="$event.preventDefault(); applySearch(); searchTrigger.closePanel()"
+    >
+      <button class="search-submit" type="submit" aria-label="Search products">
+        <mat-icon aria-hidden="true">search</mat-icon>
+      </button>
+      <input
+        #searchTrigger="matAutocompleteTrigger"
+        [formControl]="searchControl"
+        [matAutocomplete]="productSuggestions"
+        [matAutocompleteConnectedTo]="searchOrigin"
+        aria-label="Search product titles"
+        placeholder="Search products"
+        enterkeyhint="search"
+      />
+      @if (searchControl.value) {
+        <button type="button" aria-label="Clear search" (click)="clearSearch()">
+          <mat-icon aria-hidden="true">close</mat-icon>
+        </button>
+      }
+      <mat-autocomplete #productSuggestions="matAutocomplete" (optionSelected)="applySearch()">
+        @for (name of suggestions(); track name) {
+          <mat-option [value]="name">{{ name }}</mat-option>
+        }
+      </mat-autocomplete>
+    </form>
+
+    <app-filter-sidebar
+      [filtersForm]="filtersForm"
+      [categories]="categories()"
+      [categoriesFailed]="categoriesFailed()"
+      [filterError]="filterError()"
+      (applyFilters)="applyFilters()"
+      (clearFilters)="clearFilters()"
+      (retryCategories)="loadCategories()"
+    />
   </div>
 
-  <div appInfiniteScroll [enabled]="canLoadMore()" (scrolled)="loadProducts()"></div>
-
-  @if (loading()) {
-    <div class="loading-indicator">
-      <mat-spinner diameter="40" />
+  <section class="catalog-results" aria-label="Product results" [attr.aria-busy]="loading()">
+    <div class="product-grid">
+      @for (product of products(); track product.id) {
+        <div class="product-card">
+          <div class="product-image">
+            <img [src]="getProductImageUrl(product)" [alt]="product.name" />
+          </div>
+          <div class="product-info">
+            <h2 class="product-name">{{ product.name }}</h2>
+            @if (categoryLabel(product.category); as label) {
+              <p class="product-category">{{ label }}</p>
+            }
+            <div class="feet">
+              <p class="product-price">{{ product.price | currency }}</p>
+              <button matButton (click)="openProductDetails(product)">
+                View detail
+                <mat-icon iconPositionEnd>arrow_forward</mat-icon>
+              </button>
+            </div>
+          </div>
+        </div>
+      }
     </div>
-  }
+
+    <div appInfiniteScroll [enabled]="canLoadMore()" (scrolled)="loadProducts()"></div>
+
+    @if (loading()) {
+      <div class="loading-indicator" role="status">
+        <mat-spinner diameter="40" aria-label="Loading products" />
+      </div>
+    } @else if (loadError()) {
+      <div class="results-state">
+        <p role="alert">Products could not be loaded.</p>
+        <button mat-stroked-button type="button" (click)="loadProducts()">Retry</button>
+      </div>
+    } @else if (!products().length) {
+      <p class="results-state" role="status">No products found.</p>
+    } @else if (canLoadMore()) {
+      <div class="results-state">
+        <button mat-stroked-button type="button" (click)="loadProducts()">Load more products</button>
+      </div>
+    }
+  </section>
 </div>

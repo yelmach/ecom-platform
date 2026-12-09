@@ -44,7 +44,10 @@
             </div>
             <div class="product-info">
               <h3 class="product-name">{{ product.name }}</h3>
-              <p class="product-quantity">{{ product.quantity }} in stock</p>
+              <div class="product-meta">
+                <span class="product-category">{{ categoryLabel(product.category) }}</span>
+                <span class="product-quantity">{{ product.quantity }} in stock</span>
+              </div>
               <div class="feet">
                 <p class="product-price">{{ product.price | currency }}</p>
                 <button matButton (click)="openProductDetails(product)">

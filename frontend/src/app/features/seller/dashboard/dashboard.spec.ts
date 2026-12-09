@@ -23,7 +23,9 @@ describe('Dashboard Component', () => {
         id: 'prod-1',
         name: 'Test Product',
         description: 'A great product',
+        category: 'keyboards',
         price: 99.99,
+        quantity: 12,
         sellerId: 'seller-123',
         mediaIds: ['media-1'],
     } as Product;
@@ -47,6 +49,7 @@ describe('Dashboard Component', () => {
     beforeEach(async () => {
         productServiceSpy = jasmine.createSpyObj('ProductService', [
             'getMyProducts',
+            'getCategories',
             'deleteProduct',
         ]);
         mediaServiceSpy = jasmine.createSpyObj('MediaService', [
@@ -58,6 +61,7 @@ describe('Dashboard Component', () => {
 
         // Setup default successful returns to prevent initialization failures
         productServiceSpy.getMyProducts.and.returnValue(of(mockPage));
+        productServiceSpy.getCategories.and.returnValue(of([{ id: 'keyboards', label: 'Keyboards' }]));
         mediaServiceSpy.getProductImages.and.returnValue(of(mockImagesResponse));
         mediaServiceSpy.getPrimaryProductImageUrl.and.returnValue('http://example.com/image.jpg');
 
@@ -93,6 +97,12 @@ describe('Dashboard Component', () => {
         // Verify image loading
         expect(mediaServiceSpy.getProductImages).toHaveBeenCalledWith('prod-1');
         expect(component.productImageUrls()['prod-1']).toBe('http://example.com/image.jpg');
+    });
+
+    it('shows the category label and stock quantity on the product card', () => {
+        const metadata: HTMLElement = fixture.nativeElement.querySelector('.product-meta');
+        expect(metadata.firstElementChild?.textContent?.trim()).toBe('Keyboards');
+        expect(metadata.lastElementChild?.textContent?.trim()).toBe('12 in stock');
     });
 
     describe('Pagination Logic', () => {

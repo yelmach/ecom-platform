@@ -50,7 +50,7 @@ describe('ProductService', () => {
                 expect(page).toEqual(mockPage);
             });
 
-            const req = httpTestingController.expectOne('/products?page=0&size=10');
+            const req = httpTestingController.expectOne('/products?page=0&size=20');
             expect(req.request.method).toBe('GET');
             req.flush(mockPage);
         });
@@ -76,6 +76,29 @@ describe('ProductService', () => {
             expect(req.request.method).toBe('GET');
             req.flush(mockPage);
         });
+    });
+
+    it('sends combined filters, keeps zero bounds, and encodes literal search text', () => {
+        service.getAllProduct(1, 20, {
+            q: '  USB (C+) & Cable  ', category: 'accessories', minPrice: 0,
+            maxPrice: 50.25, sort: 'priceAsc',
+        }).subscribe();
+
+        const request = httpTestingController.expectOne((req) => req.url === '/products');
+        expect(request.request.params.get('q')).toBe('USB (C+) & Cable');
+        expect(request.request.params.get('category')).toBe('accessories');
+        expect(request.request.params.get('minPrice')).toBe('0');
+        expect(request.request.params.get('maxPrice')).toBe('50.25');
+        expect(request.request.params.get('sort')).toBe('priceAsc');
+        expect(request.request.urlWithParams).toContain('%2B');
+        expect(request.request.urlWithParams).toContain('%26');
+        request.flush(mockPage);
+    });
+
+    it('fetches the category options from the public endpoint', () => {
+        const categories = [{ id: 'desktop-pcs', label: 'Desktop PCs' }];
+        service.getCategories().subscribe((result) => expect(result).toEqual(categories));
+        httpTestingController.expectOne('/products/categories').flush(categories);
     });
 
     describe('#getSingleProduct', () => {

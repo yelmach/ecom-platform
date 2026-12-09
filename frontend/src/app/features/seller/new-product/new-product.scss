@@ -201,3 +201,28 @@ mat-form-field {
   gap: 12px;
   padding-top: 8px;
 }
+
+@media (max-width: 600px) {
+  .new-product-page {
+    padding: 16px;
+  }
+
+  .section-header {
+    padding-inline: 16px;
+  }
+
+  .section-body {
+    padding-inline: 16px;
+  }
+
+  .row {
+    flex-direction: column;
+    gap: 0;
+  }
+}
+
+@media (hover: none) {
+  .preview-item .remove-btn {
+    opacity: 1;
+  }
+}

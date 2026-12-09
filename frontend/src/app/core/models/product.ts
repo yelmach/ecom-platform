@@ -2,6 +2,7 @@ export interface Product {
     id: string;
     name: string;
     description: string;
+    category?: string | null;
     price: number;
     quantity: number;
     mediaIds : string[];
@@ -13,6 +14,7 @@ export interface Product {
 export interface ProductFormData {
     name : string;
     description: string;
+    category: string;
     price: number;
     quantity : number;
     mediaIds : string[];
@@ -21,9 +23,23 @@ export interface ProductFormData {
 export interface ProductUpdateData {
     name?: string;
     description?: string;
+    category?: string;
     price?: number;
     quantity?: number;
     mediaIds?: string[];
+}
+
+export interface ProductCategory {
+    id: string;
+    label: string;
+}
+
+export interface ProductFilters {
+    q?: string;
+    category?: string;
+    minPrice?: number;
+    maxPrice?: number;
+    sort?: 'newest' | 'priceAsc' | 'priceDesc';
 }
 
 export interface Page<T> {

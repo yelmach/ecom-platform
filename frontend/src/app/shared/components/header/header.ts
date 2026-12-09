@@ -7,6 +7,7 @@ import { catchError, of } from 'rxjs';
 import { AuthService } from '../../../core/services/auth.service';
 import { ProfileDialog } from '../user-profile/user-profile';
 import { MediaService } from '../../../core/services/media.service';
+import { FilterResetService } from '../../../core/services/filter-reset.service';
 
 @Component({
   selector: 'app-header',
@@ -18,6 +19,7 @@ export class Header {
   private readonly authService = inject(AuthService);
   private readonly dialog = inject(MatDialog);
   private readonly mediaService = inject(MediaService);
+  private readonly filterReset = inject(FilterResetService);
 
   currentUser = this.authService.currentUser;
   isAuthenticated = this.authService.isAuthenticated;
@@ -47,6 +49,12 @@ export class Header {
 
   get isSeller(): boolean {
     return this.currentUser()?.role === 'SELLER';
+  }
+
+  resetShopFilters(event: MouseEvent): void {
+    if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+      this.filterReset.reset();
+    }
   }
 
   openProfile(): void {

@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.bson.Document;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -18,6 +19,7 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
 
 import ecom.product_service.dto.request.ProductRequest;
+import ecom.product_service.dto.request.ProductSearch;
 import ecom.product_service.dto.request.ProductUpdateRequest;
 import ecom.product_service.dto.response.ProductResponse;
 import ecom.product_service.event.ProductEventProducer;
@@ -36,11 +38,31 @@ public class ProductService {
     private final MongoTemplate mongoTemplate;
     private final ProductEventProducer productEventProducer;
 
-    public Page<ProductResponse> getProducts(int page, int size) {
-        Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
-        Page<Product> products = productRepository.findAll(pageable);
+    public Page<ProductResponse> getProducts(ProductSearch search) {
+        Document filters = new Document();
 
-        return products.map(ProductResponse::fromEntity);
+        if (search.titlePattern() != null) {
+            filters.append("name", new Document("$regex", search.titlePattern())
+                    .append("$options", "i"));
+        }
+
+        if (search.category() != null) {
+            filters.append("category", search.category().id());
+        }
+
+        Document price = new Document();
+        if (search.minPrice() != null) {
+            price.append("$gte", search.minPrice());
+        }
+        if (search.maxPrice() != null) {
+            price.append("$lte", search.maxPrice());
+        }
+        if (!price.isEmpty()) {
+            filters.append("price", price);
+        }
+
+        return productRepository.searchProducts(filters, search.pageable())
+                .map(ProductResponse::fromEntity);
     }
 
     public Page<ProductResponse> getProductsBySeller(String sellerId, int page, int size) {
@@ -64,6 +86,7 @@ public class ProductService {
         Product product = Product.builder()
                 .name(request.getName())
                 .description(request.getDescription())
+                .category(request.getCategory().id())
                 .price(request.getPrice())
                 .quantity(request.getQuantity())
                 .mediaIds(new ArrayList<>())
@@ -85,6 +108,9 @@ public class ProductService {
         }
         if (request.getDescription() != null) {
             update.set("description", request.getDescription());
+        }
+        if (request.getCategory() != null) {
+            update.set("category", request.getCategory().id());
         }
         if (request.getPrice() != null) {
             update.set("price", request.getPrice());

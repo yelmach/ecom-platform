@@ -1,5 +1,5 @@
 <nav class="navbar">
-  <a routerLink="/shop" class="brand">01Market</a>
+  <a routerLink="/shop" class="brand" (click)="resetShopFilters($event)">01Market</a>
 
   <div class="nav-actions">
     @if (isAuthenticated()) {

@@ -1,0 +1,58 @@
+<aside aria-labelledby="catalog-filter-heading">
+  <div class="filter-panel">
+    <h2 id="catalog-filter-heading">
+      <mat-icon aria-hidden="true">tune</mat-icon>
+      Filters
+    </h2>
+
+    <form [formGroup]="filtersForm()" (ngSubmit)="applyFilters.emit()" aria-label="Product filters">
+      <label class="filter-field">
+        <span>Category</span>
+        <select formControlName="category">
+          <option value="">All categories</option>
+          @for (category of categories(); track category.id) {
+            <option [value]="category.id">{{ category.label }}</option>
+          }
+        </select>
+      </label>
+
+      <label class="filter-field">
+        <span>Sort by</span>
+        <select formControlName="sort">
+          <option value="newest">Newest</option>
+          <option value="priceAsc">Price low to high</option>
+          <option value="priceDesc">Price high to low</option>
+        </select>
+      </label>
+
+      <fieldset class="price-filter">
+        <legend>Price range (USD)</legend>
+        <div class="price-fields">
+          <label class="filter-field">
+            <span>Min</span>
+            <input type="number" min="0" step="any" formControlName="minPrice" placeholder="Any" />
+          </label>
+          <label class="filter-field">
+            <span>Max</span>
+            <input type="number" min="0" step="any" formControlName="maxPrice" placeholder="Any" />
+          </label>
+        </div>
+        @if (filterError()) {
+          <p class="filter-error" role="alert">{{ filterError() }}</p>
+        }
+      </fieldset>
+
+      <div class="filter-actions">
+        <button mat-flat-button type="submit">Apply filters</button>
+        <button mat-button type="button" (click)="clearFilters.emit()">Clear</button>
+      </div>
+    </form>
+
+    @if (categoriesFailed()) {
+      <div class="category-status">
+        <p role="status">Categories are unavailable.</p>
+        <button mat-button type="button" (click)="retryCategories.emit()">Retry categories</button>
+      </div>
+    }
+  </div>
+</aside>

@@ -14,7 +14,24 @@
       </div>
 
       <div class="section-body">
-        <label class="field-label">Product Name</label>
+        <label class="field-label" for="seller-product-category">Category</label>
+        <mat-form-field appearance="outline">
+          <select matNativeControl id="seller-product-category" formControlName="category">
+              <option value="" disabled>Choose a category</option>
+            @if (initialCategory() && !categories().length) {
+              <option [value]="initialCategory()">{{ initialCategory() }}</option>
+            }
+            @for (category of categories(); track category.id) {
+              <option [value]="category.id">{{ category.label }}</option>
+            }
+          </select>
+          <mat-error>{{ getErrorMessage('category') }}</mat-error>
+        </mat-form-field>
+        @if (categoriesFailed()) {
+          <output class="form-error">Categories are unavailable. <button mat-button type="button" (click)="loadCategories()">Retry categories</button></output>
+        }
+
+        <label class="field-label" for="seller-product-name">Product Name</label>
         <mat-form-field appearance="outline">
           <input matInput formControlName="name" placeholder="e.g., Wireless Noise-Canceling Headphones" />
           <mat-error>{{ getErrorMessage('name') }}</mat-error>
