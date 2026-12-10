@@ -2,6 +2,7 @@ import { Routes } from '@angular/router';
 import { authGuard } from './core/guards/auth.guard';
 import { sellerGuard } from './core/guards/seller.guard';
 import { productOwnerGuard } from './core/guards/product-owner.guard';
+import { buyerGuard } from './core/guards/buyer.guard';
 
 export const routes: Routes = [
   {
@@ -18,6 +19,17 @@ export const routes: Routes = [
     path: 'login',
     loadComponent: () => import('./features/auth/login/login').then((m) => m.Login),
     canActivate: [authGuard],
+  },
+  {
+    path: 'shop/cart',
+    loadComponent: () => import('./features/shop/cart/cart-page').then((m) => m.CartPage),
+    canActivate: [buyerGuard],
+  },
+  {
+    path: 'shop/checkout',
+    loadComponent: () => import('./features/shop/cart/cart-page').then((m) => m.CartPage),
+    data: { review: true },
+    canActivate: [buyerGuard],
   },
   {
     path: 'shop',

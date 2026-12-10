@@ -17,8 +17,8 @@ import org.springframework.data.mongodb.core.convert.NoOpDbRefResolver;
 import org.springframework.data.mongodb.core.index.MongoPersistentEntityIndexResolver;
 import org.springframework.data.mongodb.core.mapping.MongoMappingContext;
 
-import ecom.order_service.cart.Cart;
-import ecom.order_service.cart.CartItem;
+import ecom.order_service.cart.models.Cart;
+import ecom.order_service.cart.models.CartItem;
 import ecom.order_service.order.Order;
 import ecom.order_service.order.OrderItem;
 
@@ -49,7 +49,9 @@ class OrderStorageMappingTest {
             assertThat(item.get("productId")).isEqualTo("product-1");
             assertThat(item.get("quantity")).isEqualTo(2);
         });
-        assertThat(converter.read(Cart.class, document)).isEqualTo(cart);
+        assertThat(document).doesNotContainKey("version");
+        document.put("_class", "ecom.order_service.cart.Cart");
+        assertThat(converter.read(Cart.class, document.append("version", 3L))).isEqualTo(cart);
     }
 
     @Test

@@ -13,6 +13,8 @@ import java.util.Date;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -80,15 +82,28 @@ class SecurityConfigTest {
     }
 
     @Test
-    void orderRoutesRequireAuthenticationAndReachTheOrderServiceRoute() {
+    void orderListRequiresAuthenticationAndReachesTheOrderServiceRoute() {
         String clientToken = token(SIGNING_KEY, "CLIENT", Instant.now().plusSeconds(60));
 
-        for (String path : List.of("/cart", "/orders")) {
-            webTestClient.get().uri(path).exchange().expectStatus().isUnauthorized();
-            webTestClient.get().uri(path)
-                    .header(HttpHeaders.AUTHORIZATION, bearer(clientToken))
-                    .exchange().expectStatus().isEqualTo(503);
-        }
+        webTestClient.get().uri("/orders").exchange().expectStatus().isUnauthorized();
+        webTestClient.get().uri("/orders")
+                .header(HttpHeaders.AUTHORIZATION, bearer(clientToken))
+                .exchange().expectStatus().isEqualTo(503);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"GET, /cart", "POST, /cart/items", "PATCH, /cart/items/product-1",
+            "DELETE, /cart", "DELETE, /cart/items/product-1"})
+    void onlyClientsCanUseCartEndpoints(String verb, String path) {
+        String clientToken = bearer(token(SIGNING_KEY, "CLIENT", Instant.now().plusSeconds(60)));
+        String sellerToken = bearer(token(SIGNING_KEY, "SELLER", Instant.now().plusSeconds(60)));
+        HttpMethod method = HttpMethod.valueOf(verb);
+
+        webTestClient.method(method).uri(path).exchange().expectStatus().isUnauthorized();
+        webTestClient.method(method).uri(path).header(HttpHeaders.AUTHORIZATION, sellerToken)
+                .exchange().expectStatus().isForbidden();
+        webTestClient.method(method).uri(path).header(HttpHeaders.AUTHORIZATION, clientToken)
+                .exchange().expectStatus().isEqualTo(503);
     }
 
     @Test
@@ -159,10 +174,16 @@ class SecurityConfigTest {
 
     @Test
     void wrongMethodsAndUnknownEndpointsAreDenied() {
+        String clientToken = bearer(token(SIGNING_KEY, "CLIENT", Instant.now().plusSeconds(60)));
+
         webTestClient.get().uri("/auth/login").exchange().expectStatus().isUnauthorized();
         webTestClient.post().uri("/products/product-1").exchange().expectStatus().isUnauthorized();
         webTestClient.post().uri("/ecom-media/object.jpg").exchange().expectStatus().isUnauthorized();
         webTestClient.get().uri("/unknown").exchange().expectStatus().isUnauthorized();
+        webTestClient.put().uri("/cart/items/product-1").header(HttpHeaders.AUTHORIZATION, clientToken)
+                .exchange().expectStatus().isUnauthorized();
+        webTestClient.post().uri("/internal/products/cart-lookup").header(HttpHeaders.AUTHORIZATION, clientToken)
+                .exchange().expectStatus().isUnauthorized();
     }
 
     @Test

@@ -3,12 +3,16 @@ package ecom.product_service.controller;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -52,5 +56,19 @@ class InternalProductControllerTest {
         mvc.perform(get("/internal/products/prod-1/ownership")).andExpect(status().isBadRequest());
         mvc.perform(get("/internal/products/prod-1/ownership").header("X-User-Id", " "))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void cartLookupReturnsCurrentPriceAndStockAndOmitsDeletedProducts() throws Exception {
+        when(repository.findAllById(List.of("prod-1", "deleted"))).thenReturn(List.of(
+                Product.builder().id("prod-1").name("Keyboard").price(19.99).quantity(4).build()));
+
+        mvc.perform(post("/internal/products/cart-lookup").contentType(MediaType.APPLICATION_JSON)
+                .content("[\"prod-1\",\"deleted\"]"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value("prod-1"))
+                .andExpect(jsonPath("$[0].price").value(19.99))
+                .andExpect(jsonPath("$[0].quantity").value(4));
     }
 }

@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
 import { ReactiveFormsModule, FormGroup, FormControl, Validators } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatIconModule } from '@angular/material/icon';
@@ -26,6 +26,7 @@ import { AuthService } from '../../../core/services/auth.service';
 export class Login {
   private readonly authService = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
 
   readonly hidePassword = signal(true);
   readonly isSubmitting = signal(false);
@@ -64,7 +65,10 @@ export class Login {
       .pipe(finalize(() => this.isSubmitting.set(false)))
       .subscribe({
         next: (user) => {
-          const redirectPath = user.role === 'SELLER' ? '/seller' : '/shop';
+          const buyerDestination = this.route.snapshot.queryParamMap.get('returnTo') === 'cart'
+            ? '/shop/cart'
+            : '/shop';
+          const redirectPath = user.role === 'SELLER' ? '/seller' : buyerDestination;
           void this.router.navigateByUrl(redirectPath);
         },
         error: (error: HttpErrorResponse) => this.handleSubmitError(error),

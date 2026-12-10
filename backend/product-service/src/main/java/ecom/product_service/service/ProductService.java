@@ -76,6 +76,10 @@ public class ProductService {
         return ProductResponse.fromEntity(findByIdOrThrow(id));
     }
 
+    public List<ProductResponse> getProductsByIds(List<String> ids) {
+        return productRepository.findAllById(ids).stream().map(ProductResponse::fromEntity).toList();
+    }
+
     public ProductResponse createProduct(ProductRequest request, String sellerId) {
         if (request.getMediaIds() != null && !request.getMediaIds().isEmpty()) {
             throw new ResponseStatusException(

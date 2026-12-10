@@ -1,12 +1,17 @@
 package ecom.product_service.controller;
 
+import java.util.List;
+
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import ecom.product_service.dto.response.ProductResponse;
 import ecom.product_service.service.ProductService;
 import lombok.RequiredArgsConstructor;
 
@@ -15,6 +20,11 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class InternalProductController {
     private final ProductService productService;
+
+    @PostMapping("/cart-lookup")
+    public List<ProductResponse> getCartProducts(@RequestBody List<String> productIds) {
+        return productService.getProductsByIds(productIds);
+    }
 
     @GetMapping("/{productId}/ownership")
     public ResponseEntity<Void> verifyOwnership(@PathVariable String productId,

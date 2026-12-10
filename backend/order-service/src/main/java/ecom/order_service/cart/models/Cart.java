@@ -1,4 +1,4 @@
-package ecom.order_service.cart;
+package ecom.order_service.cart.models;
 
 import java.time.Instant;
 import java.util.List;
@@ -9,8 +9,7 @@ import org.springframework.data.mongodb.core.mapping.Document;
 
 @Document(collection = "carts")
 public record Cart(
-        @Id 
-        String id,
+        @Id String id,
         @Indexed(unique = true)
         String buyerId,
         List<CartItem> items,

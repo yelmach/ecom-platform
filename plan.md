@@ -71,7 +71,7 @@ Set up one `order-service` for Cart and Orders. Implement their endpoints and bu
 
 ### 1. Build the cart API
 
-- [ ] Allow signed-in `CLIENT` users to use the cart. Use the verified user ID from Gateway to load and update their own MongoDB cart.
+- [x] Allow signed-in `CLIENT` users to use the cart. Use the verified user ID from Gateway to load and update their own MongoDB cart.
 
 | Endpoint | Behavior |
 | --- | --- |
@@ -83,25 +83,27 @@ Set up one `order-service` for Cart and Orders. Implement their endpoints and bu
 
 ### 2. Check stock and calculate totals
 
-- [ ] Use Product Service for current product details, prices, and stock. Require positive quantities. Reject adds or edits above available stock and report the available quantity.
-- [ ] Keep deleted, out-of-stock, and over-stock lines visible with a reason. Let buyers remove them or lower the quantity where stock permits. Exclude those lines from checkout and the payable total until resolved.
-- [ ] Calculate line prices and the cart total on the backend in USD. Persist product IDs and quantities so the cart survives a refresh.
+- [x] Use Product Service for current product details, prices, and stock. Require positive whole quantities. Reject adds or edits above available stock and report the available quantity.
+- [x] Keep deleted, out-of-stock, and over-stock lines visible with a reason. Let buyers remove them or lower the quantity where stock permits. Exclude those lines from checkout and the payable total until resolved.
+- [x] Calculate line prices and the cart total on the backend in USD. Persist product IDs and quantities so the cart survives a refresh. Save a quantity change only if the stored items still match the items read by the request.
 
 ### 3. Build the Angular cart and checkout handoff
 
-- [ ] Add an **Add to cart** action and a protected `/shop/cart` page. Prompt guests to sign in. Show items, quantity controls, removal, totals, and empty and error states.
-- [ ] Select all purchasable items by default and let buyers uncheck any line. Show the selected total and enable checkout when at least one purchasable item is selected.
-- [ ] Show the selected items and their total on the checkout review page. Add the address, Pay on Delivery confirmation, and order creation in the next phase.
+- [x] Add an **Add to cart** action in product details and a protected `/shop/cart` page. Prompt guests to sign in. Show items, quantity controls, removal, totals, and empty and error states.
+- [x] Select all purchasable items by default and let buyers uncheck any line. Show the selected total and enable checkout when at least one purchasable item is selected.
+- [x] Show the selected items and their total on `/shop/checkout`. Phase 4 adds the address step before review, followed by Pay on Delivery confirmation and order creation.
 
 ### 4. Add tests
 
-- [ ] Cover cart access, account isolation, persistence after refresh, repeated adds, stock limits, unavailable items, totals, selection, checkout review, and clearing an empty or populated cart.
+- [x] Cover cart access, account isolation, persistence after refresh, repeated adds, stock limits, unavailable items, totals, selection, checkout review, and clearing an empty or populated cart.
+- [x] Verify the browser audit flow with an isolated cart database and test catalog: add products, change a quantity, refresh `/shop/cart`, and confirm the saved quantity. Uncheck a line and verify the checkout review contains only the selected items.
+- [ ] Confirm the Phase 3 PR passes Jenkins and SonarQube.
 
 ## Phase 4 — Checkout and Pay on Delivery
 
 ### 1. Complete checkout
 
-- [ ] Add one free-text delivery address field, a review of the selected items and USD total, and a **Confirm Pay on Delivery** action. Require a nonblank address and skip address format or postal validation.
+- [ ] Add the checkout steps in this order: enter a free-text delivery address, review the selected items and USD total, and confirm Pay on Delivery. Require a nonblank address and skip address format or postal validation.
 - [ ] Implement `POST /orders` for signed-in buyers. Accept the selected product IDs, reviewed quantities and unit prices, delivery address, and a checkout ID. Verify the selection against the buyer's cart and read current prices and stock from Product Service. Calculate totals on the server.
 - [ ] If any reviewed price changes, return the updated quote and require the buyer to confirm it again. If stock or cart contents change, show which lines need attention before checkout can proceed.
 

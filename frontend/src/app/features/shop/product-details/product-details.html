@@ -7,7 +7,7 @@
 
 <div class="dialog-body">
   <div class="product-gallery" (touchstart)="onTouchStart($event)" (touchend)="onTouchEnd($event)">
-    <img [src]="currentImageUrl()" [alt]="product.name + ' image ' + (activeImageIndex() + 1)" />
+    <img [src]="currentImageUrl()" [alt]="product.name" />
 
     @if (hasMultipleImages()) {
       <button
@@ -59,6 +59,31 @@
     <div class="detail-row">
       <span class="label">Available</span>
       <span class="value">{{ product.quantity }} in stock</span>
+    </div>
+
+    <div class="cart-actions">
+      @if (!user()) {
+        <a matButton="outlined" routerLink="/login" mat-dialog-close>Sign in to add to cart</a>
+      } @else if (user()?.role === 'CLIENT') {
+        <button matButton="filled" type="button" (click)="addToCart()" [disabled]="adding() || product.quantity < 1">
+          {{ adding() ? 'Adding…' : 'Add to cart' }}
+        </button>
+        @if (added()) {
+          <div class="cart-confirmation">
+            <output>
+              <mat-icon aria-hidden="true">check_circle</mat-icon>
+              Added to cart
+            </output>
+            <a matButton="outlined" routerLink="/shop/cart" mat-dialog-close>
+              View cart
+              <mat-icon iconPositionEnd aria-hidden="true">arrow_forward</mat-icon>
+            </a>
+          </div>
+        }
+        @if (cartError()) {
+          <p role="alert">{{ cartError() }}</p>
+        }
+      }
     </div>
   </div>
 </div>

@@ -5,6 +5,10 @@
     @if (isAuthenticated()) {
     @if (isSeller) {
     <a matButton="filled" routerLink="/seller">Seller Dashboard</a>
+    } @else if (currentUser()?.role === 'CLIENT') {
+    <a mat-icon-button class="cart-link" routerLink="/shop/cart" aria-label="Shopping cart">
+      <mat-icon>shopping_cart</mat-icon>
+    </a>
     }
 
     <button class="avatar" (click)="openProfile()" aria-label="Open profile">

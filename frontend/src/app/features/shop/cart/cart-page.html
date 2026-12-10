@@ -1,0 +1,116 @@
+<section class="cart-page" aria-labelledby="cart-title" [attr.aria-busy]="loading()">
+  <div class="page-heading">
+    <div>
+      <a matButton class="back-link" [routerLink]="review ? '/shop/cart' : '/shop'">
+        <mat-icon aria-hidden="true">arrow_back</mat-icon>
+        {{ review ? 'Back to cart' : 'Continue shopping' }}
+      </a>
+      <h1 id="cart-title">{{ review ? 'Review your selection' : 'Shopping cart' }}</h1>
+    </div>
+    @if (!review && cart()?.items?.length) {
+      <button matButton="outlined" type="button" (click)="clear()" [disabled]="loading()">Clear cart</button>
+    }
+  </div>
+
+  @if (error()) {
+    <div class="notice">
+      <p role="alert">{{ error() }}</p>
+      <button matButton type="button" (click)="load()" [disabled]="loading()">Refresh cart</button>
+    </div>
+  }
+  @if (loading()) {
+    <p class="loading-status" role="status">{{ cart() ? 'Updating cart…' : 'Loading cart…' }}</p>
+  }
+
+  @if (cart(); as current) {
+    @if (review) {
+      @if (!reviewIds.size || selected().length !== reviewIds.size) {
+        <p class="notice" role="status">Return to your cart to choose available items for checkout.</p>
+      } @else {
+        <div class="cart-layout">
+          <ul class="lines" aria-label="Selected items">
+            @for (line of selected(); track line.productId) {
+              <li class="line review-line">
+                <app-cart-item-image [item]="line" />
+                <div class="line-info">
+                  <h2>{{ line.name }}</h2>
+                  <p>{{ line.quantity }} × {{ line.unitPrice | currency:'USD' }}</p>
+                </div>
+                <strong class="line-subtotal">{{ line.subtotal | currency:'USD' }}</strong>
+              </li>
+            }
+          </ul>
+          <aside class="summary" aria-label="Order summary">
+            <h2>Order summary</h2>
+            <div class="summary-total"><span>Selected total</span><strong>{{ selectedTotal() | currency:'USD' }}</strong></div>
+          </aside>
+        </div>
+      }
+    } @else if (!current.items.length) {
+      <div class="empty-cart">
+        <mat-icon aria-hidden="true">shopping_cart</mat-icon>
+        <p>Your cart is empty.</p>
+      </div>
+    } @else {
+      <div class="cart-layout">
+        <ul class="lines" aria-label="Cart items">
+          @for (line of current.items; track line.productId) {
+            @let canDecrease = line.quantity > 1 && line.availableQuantity > 0;
+            <li class="line" [class.line-unavailable]="line.availability !== 'AVAILABLE'">
+              <input
+                class="selection"
+                type="checkbox"
+                #selection
+                [checked]="line.availability === 'AVAILABLE' && !excludedIds().has(line.productId)"
+                [disabled]="loading() || line.availability !== 'AVAILABLE'"
+                (change)="toggleSelection(line.productId, selection.checked)"
+                [attr.aria-label]="'Select ' + line.name + ' for checkout'"
+              />
+              <app-cart-item-image [item]="line" />
+              <div class="line-info">
+                <h2>{{ line.name }}</h2>
+                @if (line.unitPrice !== null) {
+                  <p>{{ line.unitPrice | currency:'USD' }} each</p>
+                }
+                @if (availabilityMessage(line); as message) {
+                  <p class="availability">{{ message }}</p>
+                }
+              </div>
+              <div class="line-actions">
+                <div class="quantity-stepper" role="group" [attr.aria-label]="'Quantity controls for ' + line.name">
+                  <button type="button" (click)="canDecrease ? decreaseQuantity(line) : remove(line)" [disabled]="loading()"
+                    [attr.aria-label]="(canDecrease ? 'Decrease quantity for ' : 'Remove ') + line.name">
+                    <mat-icon aria-hidden="true">{{ canDecrease ? 'remove' : 'delete_outline' }}</mat-icon>
+                  </button>
+                  <output [attr.aria-label]="'Quantity for ' + line.name">{{ line.quantity }}</output>
+                  <button type="button" (click)="increaseQuantity(line)"
+                    [disabled]="loading() || line.quantity >= line.availableQuantity"
+                    [attr.aria-label]="'Increase quantity for ' + line.name">
+                    <mat-icon aria-hidden="true">add</mat-icon>
+                  </button>
+                </div>
+                @if (canDecrease) {
+                  <button matButton type="button" (click)="remove(line)" [disabled]="loading()"
+                    [attr.aria-label]="'Remove ' + line.name">Remove</button>
+                }
+              </div>
+              @if (line.availability === 'AVAILABLE') {
+                <strong class="line-subtotal">{{ line.subtotal | currency:'USD' }}</strong>
+              }
+            </li>
+          }
+        </ul>
+        <aside class="summary" aria-label="Order summary">
+          <h2>Order summary</h2>
+          <div class="summary-subtotal"><span>Cart subtotal</span><strong>{{ current.totalAmount | currency:'USD' }}</strong></div>
+          <div class="summary-total"><span>Selected total</span><strong>{{ selectedTotal() | currency:'USD' }}</strong></div>
+          @if (selected().length && !loading()) {
+            <a matButton="filled" routerLink="/shop/checkout" [state]="checkoutState()">Review checkout</a>
+          } @else {
+            <button matButton="filled" disabled>Review checkout</button>
+          }
+        </aside>
+      </div>
+    }
+  }
+</section>

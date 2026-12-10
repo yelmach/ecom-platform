@@ -1,22 +1,30 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { of, throwError } from 'rxjs';
+import { provideRouter } from '@angular/router';
 
 import { ProductDetails } from './product-details';
 import { MediaService } from '../../../core/services/media.service';
 import { Product } from '../../../core/models/product';
 import { ProductImagesResponse } from '../../../core/models/media';
+import { AuthService } from '../../../core/services/auth.service';
+import { CartService } from '../../../core/services/cart.service';
+import { User } from '../../../core/models/user';
 
 describe('ProductDetails Component', () => {
   let component: ProductDetails;
   let fixture: ComponentFixture<ProductDetails>;
   let mediaServiceSpy: jasmine.SpyObj<MediaService>;
+  let cartServiceSpy: jasmine.SpyObj<CartService>;
+  const currentUser = signal<User | null>(null);
 
   const mockProduct = {
     id: 'prod-123',
     name: 'Awesome Product',
     description: 'Product description',
     price: 49.99,
+    quantity: 5,
     mediaIds: ['media-1', 'media-2'],
   } as Product;
 
@@ -29,6 +37,8 @@ describe('ProductDetails Component', () => {
   };
 
   beforeEach(async () => {
+    currentUser.set(null);
+    cartServiceSpy = jasmine.createSpyObj<CartService>('CartService', ['addItem']);
     mediaServiceSpy = jasmine.createSpyObj('MediaService', [
       'getProductImages',
       'getOrderedProductImages',
@@ -37,11 +47,29 @@ describe('ProductDetails Component', () => {
     await TestBed.configureTestingModule({
       imports: [ProductDetails],
       providers: [
+        provideRouter([]),
+        { provide: AuthService, useValue: { currentUser } },
+        { provide: CartService, useValue: cartServiceSpy },
         { provide: MAT_DIALOG_DATA, useValue: mockProduct },
         { provide: MatDialogRef, useValue: {} }, // Required because MatDialogClose is in imports
         { provide: MediaService, useValue: mediaServiceSpy },
       ],
     }).compileComponents();
+  });
+
+  it('adds a product for a buyer and confirms success', () => {
+    currentUser.set({ role: 'CLIENT' } as User);
+    mediaServiceSpy.getProductImages.and.returnValue(of(mockImagesResponse));
+    mediaServiceSpy.getOrderedProductImages.and.returnValue([]);
+    cartServiceSpy.addItem.and.returnValue(of({ items: [], totalAmount: 0 }));
+    fixture = TestBed.createComponent(ProductDetails);
+    fixture.detectChanges();
+
+    fixture.nativeElement.querySelector('.cart-actions button').click();
+    fixture.detectChanges();
+
+    expect(cartServiceSpy.addItem).toHaveBeenCalledOnceWith(mockProduct.id);
+    expect(fixture.nativeElement.querySelector('.cart-actions output')?.textContent).toContain('Added to cart');
   });
 
   describe('Initialization', () => {

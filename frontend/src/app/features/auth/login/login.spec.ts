@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ANIMATION_MODULE_TYPE } from '@angular/platform-browser/animations';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Router, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
 
 import { Login } from './login';
@@ -124,6 +124,16 @@ describe('Login Component', () => {
       expect(component.isSubmitting()).toBeFalse();
       expect(authServiceSpy.login).toHaveBeenCalledWith({ email: 'client@test.com', password: 'password123' });
       expect(router.navigateByUrl).toHaveBeenCalledWith('/shop');
+    });
+
+    it('returns a buyer to the cart after signing in from the cart guard', () => {
+      spyOn(TestBed.inject(ActivatedRoute).snapshot.queryParamMap, 'get').and.returnValue('cart');
+      authServiceSpy.login.and.returnValue(of({ role: 'CLIENT' } as User));
+      component.loginForm.setValue({ email: 'client@test.com', password: 'password123' });
+
+      component.onSubmit();
+
+      expect(router.navigateByUrl).toHaveBeenCalledWith('/shop/cart');
     });
 
     it('should submit successfully and navigate to /seller for SELLER', () => {

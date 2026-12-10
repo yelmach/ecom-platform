@@ -25,6 +25,7 @@ import reactor.core.publisher.Mono;
 public class SecurityConfig {
 
     private static final String SELLER = "SELLER";
+    private static final String CLIENT = "CLIENT";
 
     @Bean
     @Order(1)
@@ -34,6 +35,10 @@ public class SecurityConfig {
         return statelessApi(http)
                 .securityMatcher(protectedEndpoints())
                 .authorizeExchange(authorize -> authorize
+                        .pathMatchers(HttpMethod.GET, "/cart").hasRole(CLIENT)
+                        .pathMatchers(HttpMethod.POST, "/cart/items").hasRole(CLIENT)
+                        .pathMatchers(HttpMethod.PATCH, "/cart/items/{productId}").hasRole(CLIENT)
+                        .pathMatchers(HttpMethod.DELETE, "/cart", "/cart/items/{productId}").hasRole(CLIENT)
                         .pathMatchers(HttpMethod.POST, "/products", "/media/images").hasRole(SELLER)
                         .pathMatchers(HttpMethod.PUT, "/products/*").hasRole(SELLER)
                         .pathMatchers(HttpMethod.DELETE, "/products/*").hasRole(SELLER)
@@ -72,10 +77,10 @@ public class SecurityConfig {
     private ServerWebExchangeMatcher protectedEndpoints() {
         return new OrServerWebExchangeMatcher(
                 pathMatchers(HttpMethod.GET, "/products/me", "/users/me", "/cart", "/orders"),
-                pathMatchers(HttpMethod.PATCH, "/users/me"),
-                pathMatchers(HttpMethod.POST, "/products", "/media/images", "/media/profile"),
+                pathMatchers(HttpMethod.PATCH, "/users/me", "/cart/items/{productId}"),
+                pathMatchers(HttpMethod.POST, "/products", "/media/images", "/media/profile", "/cart/items"),
                 pathMatchers(HttpMethod.PUT, "/products/*"),
-                pathMatchers(HttpMethod.DELETE, "/products/*"));
+                pathMatchers(HttpMethod.DELETE, "/products/*", "/cart", "/cart/items/{productId}"));
     }
 
     private ServerHttpSecurity statelessApi(ServerHttpSecurity http) {
