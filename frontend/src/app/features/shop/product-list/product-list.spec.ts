@@ -1,11 +1,13 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testing';
+import { signal } from '@angular/core';
 import { ANIMATION_MODULE_TYPE } from '@angular/platform-browser/animations';
-import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
-import { MatAutocompleteHarness } from '@angular/material/autocomplete/testing';
 import { MatDialog } from '@angular/material/dialog';
+import { provideRouter, Router } from '@angular/router';
 import { of, Subject, throwError } from 'rxjs';
 
 import { ProductList } from './product-list';
+import { App } from '../../../app';
+import { AuthService } from '../../../core/services/auth.service';
 import { ProductService } from '../../../core/services/product.service';
 import { FilterResetService } from '../../../core/services/filter-reset.service';
 import { MediaService } from '../../../core/services/media.service';
@@ -60,8 +62,10 @@ describe('ProductList Component', () => {
         mediaServiceSpy.getPrimaryProductImageUrl.and.returnValue('http://example.com/image.jpg');
 
         await TestBed.configureTestingModule({
-            imports: [ProductList],
+            imports: [ProductList, App],
             providers: [
+                provideRouter([{ path: 'shop', component: ProductList }]),
+                { provide: AuthService, useValue: { currentUser: signal(null), isAuthenticated: signal(false) } },
                 { provide: ProductService, useValue: productServiceSpy },
                 { provide: MediaService, useValue: mediaServiceSpy },
                 { provide: MatDialog, useValue: dialogSpy },
@@ -97,17 +101,38 @@ describe('ProductList Component', () => {
         expect(fixture.nativeElement.querySelector('.product-category').textContent.trim()).toBe('Uncategorized');
     });
 
+    it('opens the routed filter panel from the navbar and closes it after applying filters', async () => {
+        const shell = TestBed.createComponent(App);
+        shell.detectChanges();
+        await TestBed.inject(Router).navigateByUrl('/shop');
+        await shell.whenStable();
+        shell.detectChanges();
+
+        const toggle: HTMLButtonElement = shell.nativeElement.querySelector('.filter-toggle');
+        const panel: HTMLElement = shell.nativeElement.querySelector('#catalog-filter-content');
+        const search = panel.querySelector<HTMLInputElement>('input[type="search"]')!;
+        expect(toggle.getAttribute('aria-expanded')).toBe('false');
+
+        toggle.click();
+        shell.detectChanges();
+        expect(panel.classList.contains('is-expanded')).toBeTrue();
+        search.value = 'keyboard';
+        search.dispatchEvent(new Event('input', { bubbles: true }));
+        search.form?.requestSubmit();
+        shell.detectChanges();
+
+        expect(toggle.getAttribute('aria-expanded')).toBe('false');
+        expect(panel.classList.contains('is-expanded')).toBeFalse();
+        expect(search.value).toBe('keyboard');
+    });
+
     it('applies filters through the form, resets pagination, and reuses filters on later pages', () => {
         const firstPage = { ...mockPage, page: { ...mockPage.page, totalPages: 2 } };
         const secondProduct = { ...mockProduct, id: 'prod-2' };
         const secondPage = { ...mockPage, content: [secondProduct], page: { ...firstPage.page, number: 1 } };
-        productServiceSpy.getAllProduct.and.returnValues(of(mockPage), of(firstPage), of(secondPage));
-        component.filtersForm.setValue({ category: 'keyboards', minPrice: 0,
+        productServiceSpy.getAllProduct.and.returnValues(of(firstPage), of(secondPage));
+        component.filtersForm.setValue({ q: '  Mechanical key ', category: 'keyboards', minPrice: 0,
             maxPrice: 100, sort: 'priceDesc' });
-
-        component.searchControl.setValue('  Mechanical key ');
-        fixture.nativeElement.querySelector('.catalog-search').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-        expect(productServiceSpy.getAllProduct.calls.mostRecent().args).toEqual([0, 20, { q: 'Mechanical key' }]);
 
         fixture.nativeElement.querySelector('app-filter-sidebar form')
             .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
@@ -125,60 +150,65 @@ describe('ProductList Component', () => {
         const stalePage = new Subject<Page<Product>>();
         const emptyPage: Page<Product> = { content: [], page: { ...mockPage.page, totalPages: 0, totalElements: 0 } };
         productServiceSpy.getAllProduct.and.returnValues(stalePage, of(emptyPage), of(mockPage));
-        component.searchControl.setValue('old');
-        component.applySearch();
-        component.searchControl.setValue('new');
-        component.applySearch();
+        component.filtersForm.controls.q.setValue('old');
+        component.applyFilters();
+        component.filtersForm.controls.q.setValue('new');
+        component.applyFilters();
         stalePage.next(mockPage);
         fixture.detectChanges();
         expect(component.products()).toEqual([]);
         expect(fixture.nativeElement.textContent).toContain('No products found.');
 
-        component.clearSearch();
-        expect(component.searchControl.value).toBe('');
-        expect(productServiceSpy.getAllProduct.calls.mostRecent().args).toEqual([0, 20, { q: undefined }]);
+        component.clearFilters();
+        expect(component.filtersForm.controls.q.value).toBe('');
+        expect(productServiceSpy.getAllProduct.calls.mostRecent().args).toEqual([0, 20, {
+            q: undefined, category: undefined, minPrice: undefined, maxPrice: undefined, sort: undefined,
+        }]);
         expect(component.products()).toEqual([mockProduct]);
     });
 
-    it('keeps an applied keyword when clearing filters and resets both from the header', () => {
-        component.searchControl.setValue('keyboard');
-        component.applySearch();
-        component.filtersForm.patchValue({ category: 'keyboards' });
+    it('clears the keyword and category from the filter panel and from the header', () => {
+        component.filtersForm.patchValue({ q: 'keyboard', category: 'keyboards' });
         component.applyFilters();
 
         component.clearFilters();
+        expect(component.filtersForm.controls.q.value).toBe('');
         expect(productServiceSpy.getAllProduct.calls.mostRecent().args).toEqual([0, 20, {
-            q: 'keyboard', category: undefined, minPrice: undefined, maxPrice: undefined, sort: undefined,
+            q: undefined, category: undefined, minPrice: undefined, maxPrice: undefined, sort: undefined,
         }]);
 
+        component.filtersForm.patchValue({ q: 'keyboard', category: 'keyboards' });
+        component.applyFilters();
         TestBed.inject(FilterResetService).reset();
-        expect(component.searchControl.value).toBe('');
+        expect(component.filtersForm.controls.q.value).toBe('');
         expect(productServiceSpy.getAllProduct.calls.mostRecent().args).toEqual([0, 20, {
-            category: undefined, minPrice: undefined, maxPrice: undefined, sort: undefined,
+            q: undefined, category: undefined, minPrice: undefined, maxPrice: undefined, sort: undefined,
         }]);
     });
 
-    it('suggests matching names and searches when a suggestion is selected', async () => {
-        const suggestedProduct = { ...mockProduct, id: 'prod-2', name: 'Mechanical Keyboard' };
-        productServiceSpy.getAllProduct.and.returnValue(of({
-            ...mockPage, content: [suggestedProduct, { ...suggestedProduct, id: 'prod-3' }],
-        }));
-        const autocomplete = await TestbedHarnessEnvironment.loader(fixture).getHarness(MatAutocompleteHarness);
-        await autocomplete.enterText('mech');
-        expect(productServiceSpy.getAllProduct.calls.mostRecent().args).toEqual([0, 6, { q: 'mech' }]);
-        expect(component.products()).toEqual([mockProduct]);
-        const options = await autocomplete.getOptions();
-        expect(await Promise.all(options.map((option) => option.getText()))).toEqual(['Mechanical Keyboard']);
+    it('only searches for typed keywords when the filter form is submitted', fakeAsync(() => {
+        productServiceSpy.getAllProduct.calls.reset();
+        component.filtersForm.controls.category.setValue('keyboards');
+        const search: HTMLInputElement = fixture.nativeElement.querySelector('input[formControlName="q"]');
+        search.value = 'mech';
+        search.dispatchEvent(new Event('input', { bubbles: true }));
+        tick(300);
+        expect(productServiceSpy.getAllProduct).not.toHaveBeenCalled();
 
-        await options[0].click();
-        expect(productServiceSpy.getAllProduct).toHaveBeenCalledWith(0, 20, { q: 'Mechanical Keyboard' });
-    });
+        search.form?.requestSubmit();
+        expect(productServiceSpy.getAllProduct).toHaveBeenCalledTimes(1);
+        expect(productServiceSpy.getAllProduct).toHaveBeenCalledWith(0, 20,
+            jasmine.objectContaining({ q: 'mech', category: 'keyboards' }));
+    }));
 
     it('shows reversed bounds and allows retry after a request fails', () => {
         productServiceSpy.getAllProduct.calls.reset();
+        const applied = jasmine.createSpy('applied');
+        component.filtersApplied.subscribe(applied);
         component.filtersForm.patchValue({ minPrice: 50, maxPrice: 10 });
         component.applyFilters();
         expect(component.filterError()).toContain('Maximum price');
+        expect(applied).not.toHaveBeenCalled();
         expect(productServiceSpy.getAllProduct).not.toHaveBeenCalled();
 
         productServiceSpy.getAllProduct.and.returnValues(throwError(() => new Error('offline')), of(mockPage));

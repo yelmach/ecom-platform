@@ -25,6 +25,17 @@
   text-decoration: none;
 }
 
+.nav-start {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+.filter-toggle {
+  display: none;
+}
+
 .nav-actions {
   display: flex;
   align-items: center;
@@ -65,5 +76,36 @@
     font-size: 36px;
     width: 36px;
     height: 36px;
+  }
+}
+
+@media (width < 768px) {
+  .filter-toggle {
+    display: grid;
+    place-items: center;
+    padding: 0;
+    color: var(--mat-sys-primary);
+  }
+}
+
+@media (width < 420px) {
+  .navbar {
+    width: calc(100% - 24px);
+    padding-inline: 12px;
+  }
+
+  .nav-actions {
+    min-width: 0;
+    gap: 4px;
+
+    a {
+      min-width: 0;
+      padding-inline: 6px;
+      white-space: normal;
+    }
+
+    button {
+      flex-shrink: 0;
+    }
   }
 }

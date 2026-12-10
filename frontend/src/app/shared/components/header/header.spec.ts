@@ -47,7 +47,7 @@ describe('Header Component', () => {
     await TestBed.configureTestingModule({
       imports: [Header],
       providers: [
-        provideRouter([]), // Required for RouterLink
+        provideRouter([{ path: 'shop', component: Header }, { path: 'login', component: Header }]),
         { provide: AuthService, useValue: authServiceSpy },
         { provide: MediaService, useValue: mediaServiceSpy },
         { provide: MatDialog, useValue: dialogSpy },
@@ -71,6 +71,31 @@ describe('Header Component', () => {
     fixture.nativeElement.querySelector('.brand').click();
 
     expect(reset).toHaveBeenCalledTimes(1);
+  });
+
+  it('requests a filter toggle from the shop navbar and displays the input state', async () => {
+    const router = TestBed.inject(Router);
+    fixture.detectChanges();
+
+    await router.navigateByUrl('/shop');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const toggle: HTMLButtonElement = fixture.nativeElement.querySelector('.nav-start .filter-toggle');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    const toggleRequested = jasmine.createSpy('toggleRequested');
+    component.toggleFilters.subscribe(toggleRequested);
+    toggle.click();
+    expect(toggleRequested).toHaveBeenCalledTimes(1);
+
+    fixture.componentRef.setInput('filtersExpanded', true);
+    fixture.detectChanges();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+
+    await router.navigateByUrl('/login');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.filter-toggle')).toBeNull();
   });
 
   describe('Avatar Effect', () => {

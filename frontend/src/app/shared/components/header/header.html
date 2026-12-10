@@ -1,26 +1,49 @@
 <nav class="navbar">
-  <a routerLink="/shop" class="brand" (click)="resetShopFilters($event)">01Market</a>
+  <div class="nav-start">
+    @if (shopLink.isActive) {
+      <button
+        mat-icon-button
+        class="filter-toggle"
+        type="button"
+        aria-label="Search and filters"
+        aria-controls="catalog-filter-content"
+        [attr.aria-expanded]="filtersExpanded()"
+        (click)="toggleFilters.emit()"
+      >
+        <mat-icon aria-hidden="true">tune</mat-icon>
+      </button>
+    }
+    <a
+      routerLink="/shop"
+      class="brand"
+      routerLinkActive
+      #shopLink="routerLinkActive"
+      [routerLinkActiveOptions]="{ exact: true }"
+      (click)="resetShopFilters($event)"
+      >01Market</a
+    >
+  </div>
 
   <div class="nav-actions">
     @if (isAuthenticated()) {
-    @if (isSeller) {
-    <a matButton="filled" routerLink="/seller">Seller Dashboard</a>
-    }
-
-    <button class="avatar" (click)="openProfile()" aria-label="Open profile">
-      @if (avatarUrl()) {
-      <img [src]="avatarUrl()!" [alt]="currentUser()!.username" />
-      } @else {
-      <mat-icon>account_circle</mat-icon>
+      @if (isSeller) {
+        <a matButton="filled" routerLink="/seller">Seller Dashboard</a>
       }
-    </button>
 
-    <button mat-icon-button (click)="logout()" aria-label="Logout">
-      <mat-icon>logout</mat-icon>
-    </button>
+      <button class="avatar" (click)="openProfile()">
+        @if (avatarUrl()) {
+          <img [src]="avatarUrl()!" [alt]="currentUser()!.username" />
+        } @else {
+          <mat-icon>account_circle</mat-icon>
+        }
+      </button>
+
+      <button mat-icon-button (click)="logout()" aria-label="Logout">
+        <mat-icon>logout</mat-icon>
+      </button>
     } @else {
-    <a mat-button routerLink="/login">Login</a>
-    <a mat-button routerLink="/register">Register</a>
+      <a mat-button routerLink="/login">Login</a>
+      <a mat-button routerLink="/register">Register</a>
     }
   </div>
 </nav>

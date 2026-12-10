@@ -18,4 +18,5 @@ export class FilterSidebar {
   readonly applyFilters = output<void>();
   readonly clearFilters = output<void>();
   readonly retryCategories = output<void>();
+  readonly expanded = input(false);
 }

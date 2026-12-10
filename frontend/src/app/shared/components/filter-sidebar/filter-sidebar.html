@@ -1,11 +1,21 @@
-<aside aria-labelledby="catalog-filter-heading">
+<aside id="catalog-filter-content" aria-labelledby="catalog-filter-heading" [class.is-expanded]="expanded()">
   <div class="filter-panel">
     <h2 id="catalog-filter-heading">
       <mat-icon aria-hidden="true">tune</mat-icon>
-      Filters
+      Search and Filters
     </h2>
+    <form [formGroup]="filtersForm()" (ngSubmit)="applyFilters.emit()" aria-labelledby="catalog-filter-heading">
+      <label class="search-field">
+        <mat-icon aria-hidden="true">search</mat-icon>
+        <input
+          type="search"
+          formControlName="q"
+          placeholder="Search products"
+          aria-label="Search product titles"
+          enterkeyhint="search"
+        />
+      </label>
 
-    <form [formGroup]="filtersForm()" (ngSubmit)="applyFilters.emit()" aria-label="Product filters">
       <label class="filter-field">
         <span>Category</span>
         <select formControlName="category">
@@ -43,14 +53,14 @@
       </fieldset>
 
       <div class="filter-actions">
-        <button mat-flat-button type="submit">Apply filters</button>
-        <button mat-button type="button" (click)="clearFilters.emit()">Clear</button>
+        <button mat-flat-button type="submit">Search and filter</button>
+        <button mat-button type="button" (click)="clearFilters.emit()">Reset</button>
       </div>
     </form>
 
     @if (categoriesFailed()) {
       <div class="category-status">
-        <p role="status">Categories are unavailable.</p>
+        <output>Categories are unavailable.</output>
         <button mat-button type="button" (click)="retryCategories.emit()">Retry categories</button>
       </div>
     }

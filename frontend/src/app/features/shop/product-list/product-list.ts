@@ -1,15 +1,15 @@
-import { Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
-import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
+import { Component, computed, DestroyRef, inject, OnInit, output, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormControl, FormGroup } from '@angular/forms';
+import { ROUTER_OUTLET_DATA } from '@angular/router';
 import { Product, ProductCategory, ProductFilters } from '../../../core/models/product';
 import { ProductService } from '../../../core/services/product.service';
 import { CurrencyPipe } from '@angular/common';
 import { CdkScrollable } from '@angular/cdk/scrolling';
-import { MatAutocompleteModule } from '@angular/material/autocomplete';
 import { MatButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 import { MatDialog } from '@angular/material/dialog';
-import { catchError, distinctUntilChanged, forkJoin, map, of, startWith, Subject, switchMap, takeUntil, timer } from 'rxjs';
+import { catchError, forkJoin, map, of, Subject, takeUntil } from 'rxjs';
 import { MediaService } from '../../../core/services/media.service';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
 import { ProductDetails } from '../product-details/product-details';
@@ -20,7 +20,7 @@ import { FilterResetService } from '../../../core/services/filter-reset.service'
 @Component({
   selector: 'app-product-list',
   imports: [
-    CurrencyPipe, CdkScrollable, ReactiveFormsModule, MatAutocompleteModule, MatButton,
+    CurrencyPipe, CdkScrollable, MatButton,
     MatIcon, MatProgressSpinner, InfiniteScrollDirective, FilterSidebar,
   ],
   templateUrl: './product-list.html',
@@ -31,29 +31,23 @@ export class ProductList implements OnInit {
   private readonly mediaService = inject(MediaService);
   private readonly dialog = inject(MatDialog);
   private readonly filterReset = inject(FilterResetService);
+  private readonly outletData = inject(ROUTER_OUTLET_DATA, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
   private readonly filtersChanged = new Subject<void>();
 
   private activeFilters: ProductFilters = {};
 
-  readonly searchControl = new FormControl('', { nonNullable: true });
-  readonly suggestions = toSignal(this.searchControl.valueChanges.pipe(
-    map((value) => value.trim()),
-    distinctUntilChanged(),
-    switchMap((q) => q.length < 2 ? of([]) : timer(250).pipe(
-      switchMap(() => this.productService.getAllProduct(0, 6, { q })),
-      map((page) => [...new Set(page.content.map((product) => product.name))]),
-      catchError(() => of([])),
-      startWith([]),
-    )),
-  ), { initialValue: [] });
+  readonly filtersExpanded = computed(() => this.outletData?.() === true);
+  readonly filtersApplied = output<void>();
 
   readonly filtersForm = new FormGroup({
+    q: new FormControl('', { nonNullable: true }),
     category: new FormControl('', { nonNullable: true }),
     minPrice: new FormControl<number | null>(null),
     maxPrice: new FormControl<number | null>(null),
     sort: new FormControl<NonNullable<ProductFilters['sort']>>('newest', { nonNullable: true }),
   });
+
   readonly categories = signal<ProductCategory[]>([]);
   readonly categoriesFailed = signal(false);
   readonly filterError = signal('');
@@ -69,11 +63,7 @@ export class ProductList implements OnInit {
   productImageUrls = signal<Record<string, string>>({});
 
   ngOnInit(): void {
-    this.filterReset.resetRequested$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
-      this.searchControl.reset();
-      this.activeFilters = {};
-      this.clearFilters();
-    });
+    this.filterReset.resetRequested$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.clearFilters());
     this.loadCategories();
     this.loadProducts();
   }
@@ -86,18 +76,8 @@ export class ProductList implements OnInit {
     });
   }
 
-  applySearch(): void {
-    this.activeFilters = { ...this.activeFilters, q: this.searchControl.value.trim() || undefined };
-    this.reloadProducts();
-  }
-
-  clearSearch(): void {
-    this.searchControl.reset();
-    this.applySearch();
-  }
-
-  applyFilters(): void {
-    const { category, minPrice, maxPrice, sort } = this.filtersForm.getRawValue();
+  applyFilters(closePanel = true): void {
+    const { q, category, minPrice, maxPrice, sort } = this.filtersForm.getRawValue();
     if ([minPrice, maxPrice].some((price) => price !== null && (!Number.isFinite(price) || price < 0))) {
       this.filterError.set('Enter a price of zero or more.');
       return;
@@ -109,18 +89,21 @@ export class ProductList implements OnInit {
 
     this.filterError.set('');
     this.activeFilters = {
-      ...this.activeFilters,
+      q: q.trim() || undefined,
       category: category || undefined,
       minPrice: minPrice ?? undefined,
       maxPrice: maxPrice ?? undefined,
       sort: sort === 'newest' ? undefined : sort,
     };
+    if (closePanel) {
+      this.filtersApplied.emit();
+    }
     this.reloadProducts();
   }
 
   clearFilters(): void {
     this.filtersForm.reset();
-    this.applyFilters();
+    this.applyFilters(false);
   }
 
   loadProducts(): void {

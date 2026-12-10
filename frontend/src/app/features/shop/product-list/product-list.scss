@@ -15,66 +15,6 @@
   gap: 12px;
 }
 
-.catalog-search {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 8px;
-  border: 1px solid var(--mat-sys-outline-variant);
-  border-radius: var(--mat-sys-corner-full);
-  background: var(--mat-sys-surface-container);
-  color: var(--mat-sys-on-surface);
-
-  &:focus-within {
-    outline: 2px solid var(--mat-sys-primary);
-    outline-offset: -2px;
-  }
-
-  input {
-    flex: 1;
-    min-width: 0;
-    min-height: 44px;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    color: inherit;
-    font: var(--mat-sys-body-medium);
-    outline: none;
-
-    &::placeholder {
-      color: var(--mat-sys-on-surface-variant);
-      opacity: 1;
-    }
-  }
-
-  button {
-    display: grid;
-    flex: none;
-    place-items: center;
-    width: 44px;
-    height: 44px;
-    padding: 0;
-    border: 0;
-    border-radius: 50%;
-    background: transparent;
-    color: var(--mat-sys-on-surface-variant);
-    cursor: pointer;
-
-    &:hover {
-      background: var(--mat-sys-surface-variant);
-    }
-
-    &:focus-visible {
-      outline: 2px solid var(--mat-sys-primary);
-      outline-offset: -2px;
-    }
-  }
-
-  .search-submit {
-    color: var(--mat-sys-primary);
-  }
-}
-
 .results-state {
   text-align: center;
   padding: 24px 0;

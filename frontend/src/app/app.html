@@ -1,4 +1,8 @@
-<app-header />
+<app-header [filtersExpanded]="filtersExpanded()" (toggleFilters)="filtersExpanded.set(!filtersExpanded())" />
 <main class="app-content">
-  <router-outlet />
+  <router-outlet
+    [routerOutletData]="filtersExpanded()"
+    (activate)="onRouteActivate($event)"
+    (deactivate)="filtersExpanded.set(false)"
+  />
 </main>

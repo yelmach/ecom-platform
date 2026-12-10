@@ -69,6 +69,39 @@
   }
 }
 
+.search-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 0 10px;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-full);
+  background: var(--mat-sys-surface-container-high);
+
+  mat-icon {
+    flex: none;
+    color: var(--mat-sys-primary);
+  }
+
+  input {
+    width: 100%;
+    min-width: 0;
+    min-height: 42px;
+    padding: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--mat-sys-on-surface);
+    font: var(--mat-sys-body-medium);
+  }
+
+  &:focus-within {
+    outline: 2px solid var(--mat-sys-primary);
+    outline-offset: 1px;
+  }
+}
+
 .filter-panel input::placeholder {
   color: var(--mat-sys-on-surface-variant);
   opacity: 1;
@@ -123,11 +156,18 @@
   }
 }
 
+@media (width < 768px) {
+  aside:not(.is-expanded) {
+    display: none;
+  }
+}
+
 @media (480px <= width < 768px) {
   .filter-panel form {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .search-field,
   .price-filter,
   .filter-actions {
     grid-column: 1 / -1;
