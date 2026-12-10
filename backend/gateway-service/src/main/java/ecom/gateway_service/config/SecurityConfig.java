@@ -71,7 +71,7 @@ public class SecurityConfig {
 
     private ServerWebExchangeMatcher protectedEndpoints() {
         return new OrServerWebExchangeMatcher(
-                pathMatchers(HttpMethod.GET, "/products/me", "/users/me"),
+                pathMatchers(HttpMethod.GET, "/products/me", "/users/me", "/cart", "/orders"),
                 pathMatchers(HttpMethod.PATCH, "/users/me"),
                 pathMatchers(HttpMethod.POST, "/products", "/media/images", "/media/profile"),
                 pathMatchers(HttpMethod.PUT, "/products/*"),

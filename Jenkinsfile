@@ -2,7 +2,7 @@ pipeline {
     agent none
 
     environment {
-        IMAGE_COMPONENTS = 'discovery-service gateway-service user-service product-service media-service frontend'
+        IMAGE_COMPONENTS = 'discovery-service gateway-service user-service product-service media-service order-service frontend'
     }
 
     options {

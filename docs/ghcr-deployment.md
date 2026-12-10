@@ -247,8 +247,8 @@ and two SonarQube credentials remain in Jenkins Credentials.
    if SonarQube is empty or rejects the upload.
 3. Check the release stages and verify the deployed app using step 8 below.
 
-Jenkins checks out the same verified commit, builds all six images sequentially using
-`docker build`, and pushes them to GHCR. The six images share the first 12
+Jenkins checks out the same verified commit, builds all seven images sequentially using
+`docker build`, and pushes them to GHCR. The seven images share the first 12
 characters of the commit SHA; the full SHA is stored in image revision labels.
 
 After publishing, deployment starts automatically. Every new main commit is
@@ -319,7 +319,7 @@ republishing a tag can prevent restoration of the original image content.
 
 A successful release passed Compose health and both the local and public checks.
 Open `https://ecom.yelmach.com` and check normal application use after the first
-release. Check GitHub Packages for all six images with the printed short SHA tag.
+release. Check GitHub Packages for all seven images with the printed short SHA tag.
 
 The Jenkins log and build email distinguish these failures:
 

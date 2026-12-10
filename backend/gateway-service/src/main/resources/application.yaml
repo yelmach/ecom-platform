@@ -33,6 +33,10 @@ spring:
               uri: lb://PRODUCT-SERVICE
               predicates:
                 - Path=/products/**
+            - id: order-service
+              uri: lb://ORDER-SERVICE
+              predicates:
+                - Path=/cart,/cart/**,/orders,/orders/**
             - id: media-service
               uri: lb://MEDIA-SERVICE
               predicates:

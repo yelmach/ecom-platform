@@ -1,0 +1,10 @@
+target
+.git
+.idea
+.vscode
+*.log
+*.tmp
+
+.env
+.env.*
+*.pem

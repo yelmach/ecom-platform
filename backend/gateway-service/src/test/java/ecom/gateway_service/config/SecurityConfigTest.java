@@ -80,6 +80,18 @@ class SecurityConfigTest {
     }
 
     @Test
+    void orderRoutesRequireAuthenticationAndReachTheOrderServiceRoute() {
+        String clientToken = token(SIGNING_KEY, "CLIENT", Instant.now().plusSeconds(60));
+
+        for (String path : List.of("/cart", "/orders")) {
+            webTestClient.get().uri(path).exchange().expectStatus().isUnauthorized();
+            webTestClient.get().uri(path)
+                    .header(HttpHeaders.AUTHORIZATION, bearer(clientToken))
+                    .exchange().expectStatus().isEqualTo(503);
+        }
+    }
+
+    @Test
     void protectedEndpointRejectsMalformedExpiredAndIncorrectlySignedTokens() {
         expectUnauthorized("/products/me", "not-a-jwt");
         expectUnauthorized("/products/me", token(SIGNING_KEY, "CLIENT", Instant.now().minusSeconds(60)));
@@ -176,13 +188,14 @@ class SecurityConfigTest {
 
         assertThat(routes).isNotNull();
         assertThat(routes).extracting(RouteDefinition::getId)
-                .contains("media-objects", "user-service", "product-service", "media-service");
+                .contains("media-objects", "user-service", "product-service", "media-service", "order-service");
         assertThat(routes).extracting(route -> route.getId() + "=" + route.getUri())
                 .contains(
                         "media-objects=http://localhost:9000",
                         "user-service=lb://USER-SERVICE",
                         "product-service=lb://PRODUCT-SERVICE",
-                        "media-service=lb://MEDIA-SERVICE");
+                        "media-service=lb://MEDIA-SERVICE",
+                        "order-service=lb://ORDER-SERVICE");
 
         RouteDefinition mediaObjects = routes.stream()
                 .filter(route -> route.getId().equals("media-objects"))

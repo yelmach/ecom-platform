@@ -166,6 +166,25 @@ services:
       test: [CMD, curl, -fsS, "http://localhost:${PRODUCT_SERVICE_PORT}/actuator/health"]
 
   # ----------------------------
+  # ORDER SERVICE
+  # ----------------------------
+  order-service:
+    <<: *runtime
+    image: ${GHCR_PREFIX}/ecom-order-service:${IMAGE_TAG}
+    environment:
+      <<: [*eureka-environment, *mongo-environment]
+      ORDER_SERVICE_PORT: "${ORDER_SERVICE_PORT}"
+      MONGO_ORDER_DATABASE: ${MONGO_ORDER_DATABASE}
+    depends_on:
+      mongo:
+        condition: service_healthy
+      discovery-service:
+        condition: service_healthy
+    healthcheck:
+      <<: *health-check
+      test: [CMD, curl, -fsS, "http://localhost:${ORDER_SERVICE_PORT}/actuator/health"]
+
+  # ----------------------------
   # MEDIA SERVICE
   # ----------------------------
   media-service:
@@ -224,6 +243,8 @@ services:
       user-service:
         condition: service_healthy
       product-service:
+        condition: service_healthy
+      order-service:
         condition: service_healthy
       media-service:
         condition: service_healthy

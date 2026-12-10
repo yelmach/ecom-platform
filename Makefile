@@ -4,7 +4,7 @@ COMPOSE_DEV := docker compose --env-file $(COMPOSE_ENV) -f docker-compose.dev.ym
 COMPOSE_JENKINS := DOCKER_GID="$$(stat -c '%g' /var/run/docker.sock)" docker compose --env-file .env -f infra/jenkins/docker-compose.yml
 COMPOSE_SONAR := docker compose --env-file .env -f infra/sonarqube/docker-compose.yml
 DEV_INFRA_SERVICES := mongo minio discovery-service kafka
-BACKEND_SERVICES := discovery-service gateway-service user-service product-service media-service
+BACKEND_SERVICES := discovery-service gateway-service user-service product-service media-service order-service
 
 .PHONY: dev-up dev-down dev-down-v dev-infra-up dev-infra-down kafka-up kafka-logs kafka-topics verify verify-backend verify-frontend
 .PHONY: jenkins-config jenkins-up jenkins-agent-up jenkins-down jenkins-ps jenkins-logs jenkins-agent-logs jenkins-agent-check

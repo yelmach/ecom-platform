@@ -1,6 +1,6 @@
 # SonarQube analysis and Jenkins quality gate
 
-This setup analyzes all five Java services and the Angular frontend as one
+This setup analyzes all six Java services and the Angular frontend as one
 SonarQube project, `ecom-platform`. Jenkins builds/tests the application, submits
 one analysis, and waits for its quality gate before reporting success.
 
@@ -502,7 +502,7 @@ Run branch and PR child jobs under `ecom-platfrom` and confirm:
 
 - The agent and scanner run natively on ARM64.
 - Build and test stages succeed and Jenkins publishes JUnit results.
-- Analysis includes all five Java services and the Angular frontend, with
+- Analysis includes all six Java services and the Angular frontend, with
   production and test files classified correctly.
 - JaCoCo and LCOV reports are imported, and scanner logs contain no unexplained
   missing-report or unresolved-type warnings.

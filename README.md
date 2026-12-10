@@ -11,6 +11,7 @@ Backend services:
 - `user-service` (auth + profile)
 - `product-service` (catalog management)
 - `media-service` (image upload + media metadata)
+- `order-service` (carts and orders)
 
 Supporting infrastructure:
 
@@ -35,8 +36,8 @@ Frontend:
 | Mode                          | What runs in Docker                                            | What runs on your computer/VM                |
 | ----------------------------- | -------------------------------------------------------------- | -------------------------------------------- |
 | Full Docker development       | All application services and infrastructure, built from source | Browser                                      |
-| Local application development | MongoDB, MinIO, Kafka and Eureka                               | Four business/gateway services and Angular   |
-| All Java services locally     | MongoDB, MinIO and Kafka                                       | All five Java services and Angular           |
+| Local application development | MongoDB, MinIO, Kafka and Eureka                               | Five business/gateway services and Angular   |
+| All Java services locally     | MongoDB, MinIO and Kafka                                       | All six Java services and Angular            |
 | Manual production             | Published application images and infrastructure                | Caddy on Ubuntu                              |
 | Jenkins deployment            | Same production stack plus separate Jenkins/SonarQube stacks   | Caddy on Ubuntu; deployment runs through SSH |
 
@@ -90,7 +91,7 @@ Local development uses HTTP. Production HTTPS terminates at Caddy.
 make dev-up
 ```
 
-This builds the images from the checkout and starts all nine services. Open
+This builds the images from the checkout and starts all ten services. Open
 `http://localhost:6100`. The default `make` command also starts this mode.
 Jenkins/GHCR credentials and a production image tag are not required.
 
@@ -122,6 +123,7 @@ user/product before media so their Kafka topics are available:
 cd backend/user-service && ./mvnw spring-boot:run
 cd backend/product-service && ./mvnw spring-boot:run
 cd backend/media-service && ./mvnw spring-boot:run
+cd backend/order-service && ./mvnw spring-boot:run
 cd backend/gateway-service && ./mvnw spring-boot:run
 ```
 
@@ -144,7 +146,7 @@ make dev-infra-down
 
 ### Run Eureka locally too
 
-If you want all five Java services in your IDE, start only the three backing
+If you want all six Java services in your IDE, start only the three backing
 services in Docker instead of `make dev-infra-up`:
 
 ```bash
@@ -185,6 +187,7 @@ broker operations. See [Kafka events](docs/kafka-events.md) for event details.
 | Product service                  |               6202 |
 | Media service                    |               6203 |
 | Eureka                           |               6204 |
+| Order service                    |               6205 |
 | MongoDB                          |               6210 |
 | MinIO API / console              |        6220 / 6221 |
 | Kafka Docker / controller / host | 6230 / 6231 / 6232 |
@@ -304,7 +307,7 @@ make verify
 ```
 
 Or run `make verify-backend` and `make verify-frontend` separately. Backend
-verification runs `clean verify` in each of the five Maven projects, stopping
+verification runs `clean verify` in each of the six Maven projects, stopping
 on failure. Frontend verification installs the locked dependencies, builds the
 production app, and runs headless tests with coverage, sequentially. If Chrome
 is not detected, set `CHROME_BIN` to your installed browser executable.

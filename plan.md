@@ -30,40 +30,42 @@ Set up one `order-service` for Cart and Orders. Implement their endpoints and bu
 
 ### 1. Scaffold the service
 
-- [ ] Create `backend/order-service` using the Product Service Maven wrapper, Java 21, Spring Boot parent, and Spring Cloud BOM versions. Keep cart and order code in separate packages.
-- [ ] Add these Maven dependencies:
+- [x] Create `backend/order-service` using the Product Service Maven wrapper, Java 21, Spring Boot parent, and Spring Cloud BOM versions. Keep cart and order code in separate packages.
+- [x] Add these Maven dependencies:
   - `org.springframework.boot:spring-boot-starter-webmvc` for REST endpoints.
   - `org.springframework.boot:spring-boot-starter-validation` for request validation.
   - `org.springframework.boot:spring-boot-starter-data-mongodb` for MongoDB.
   - `org.springframework.boot:spring-boot-starter-actuator` for health checks.
   - `org.springframework.cloud:spring-cloud-starter-netflix-eureka-client` for service discovery.
   - `org.springframework.boot:spring-boot-starter-webmvc-test` with test scope.
-- [ ] Configure the Spring Boot Maven plugin and the same JaCoCo XML reporting as Product Service.
+- [x] Configure the Spring Boot Maven plugin and the same JaCoCo XML reporting as Product Service.
 
 ### 2. Provision MongoDB
 
-- [ ] Reuse the existing MongoDB instance. Set `MONGO_ORDER_DATABASE=order_db`. Create the collections and indexes on fresh or existing MongoDB volumes, with setup safe to run again.
+- [x] Reuse the existing MongoDB instance. Set `MONGO_ORDER_DATABASE=order_db`. Create the collections and indexes on fresh or existing MongoDB volumes, with setup safe to run again.
 
 | Collection | Initial fields (MongoDB types) | Indexes |
 | --- | --- | --- |
 | `carts` | `_id` ObjectId, `buyerId` string, `items` array of documents with `productId` string and `quantity` int32, `createdAt` date, `updatedAt` date | Unique `buyerId` for one cart per buyer |
 | `orders` | `_id` ObjectId, `buyerId` string, `items` array of embedded order items, `status` string, `totalAmount` Decimal128, `deliveryAddress` string, `createdAt` date, `updatedAt` date | `buyerId` ascending + `createdAt` descending for buyer history |
 
-- [ ] Define each order item with `productId` string, `sellerId` string, `productName` string, `category` string (category ID), `quantity` int32, and `unitPrice` Decimal128. Capture the name, category, and price at checkout so later catalog changes leave past orders intact.
-- [ ] Store the full delivery address entered by the buyer in one free-text field at checkout. Skip address format and postal validation.
-- [ ] Use existing user and product IDs for references. Map dates to Java `Instant` and monetary amounts to `BigDecimal`. All monetary amounts are in USD. Define status values and history, total calculation, and seller grouping in the feature phase.
+- [x] Define each order item with `productId` string, `sellerId` string, `productName` string, `category` string (category ID), `quantity` int32, and `unitPrice` Decimal128. These fields will capture the checkout snapshot when the Orders API is implemented.
+- [x] Store the full delivery address entered by the buyer in one free-text field at checkout. Skip address format and postal validation.
+- [x] Use existing user and product IDs for references. Map dates to Java `Instant` and monetary amounts to `BigDecimal`. All monetary amounts are in USD. Define status values and history, total calculation, and seller grouping in the feature phase.
 
 ### 3. Connect the service
 
-- [ ] Register `order-service` with Eureka. Add `ORDER_SERVICE_PORT=6205` and `MONGO_ORDER_DATABASE=order_db` to both env templates and set them in each environment's active configuration.
-- [ ] Add a Dockerfile and the service to `docker-compose.dev.yml` and `docker-compose.yml`. Use `/actuator/health` for Compose health checks, wait for MongoDB and discovery, and keep the production service on the internal network.
-- [ ] Route `/cart`, `/cart/**`, `/orders`, and `/orders/**` to `lb://ORDER-SERVICE` in Gateway. Keep those routes authenticated and reuse its verified `X-User-Id` and `X-User-Role` headers. Add both prefixes to the Angular dev proxy and production Nginx API proxy.
-- [ ] Add the service to `Makefile` verification, SonarQube source and report paths, and the Jenkins main-branch GHCR image list. Use the existing release process.
+- [x] Register `order-service` with Eureka. Add `ORDER_SERVICE_PORT=6205` and `MONGO_ORDER_DATABASE=order_db` to both env templates and set them in each environment's active configuration.
+- [x] Add a Dockerfile and the service to `docker-compose.dev.yml` and `docker-compose.yml`. Use `/actuator/health` for Compose health checks, wait for MongoDB and discovery, and keep the production service on the internal network.
+- [x] Route `/cart`, `/cart/**`, `/orders`, and `/orders/**` to `lb://ORDER-SERVICE` in Gateway. Keep those routes authenticated and reuse its verified `X-User-Id` and `X-User-Role` headers. Add both prefixes to the Angular dev proxy and production Nginx API proxy.
+- [x] Add the service to `Makefile` verification, SonarQube source and report paths, and the Jenkins main-branch GHCR image list. Use the existing release process.
 
 ### 4. Verify the setup
 
-- [ ] Run `make verify`. Confirm Actuator reports `UP`, Eureka lists the service, and MongoDB has both collections and indexes after a restart.
-- [ ] Check that both API prefixes reject unauthenticated requests and that authenticated requests reach Order Service. An authenticated `404` from Order Service is expected until the endpoints are implemented. Verify Jenkins tests and scans the module and the production Compose config references its GHCR image.
+- [x] Run `make verify`. Confirm Actuator reports `UP`, Eureka lists the service, and MongoDB has both collections and indexes after a restart.
+- [x] Check that both API prefixes reject unauthenticated requests and that authenticated requests reach Order Service. An authenticated `404` from Order Service is expected until the endpoints are implemented.
+- [x] Verify the Jenkins test command includes the module, the SonarQube paths cover its sources and reports, and production Compose references its GHCR image.
+- [ ] Confirm the Jenkins build and SonarQube scan on the Phase 2 PR.
 
 ## Phase 3 — Shopping cart
 
