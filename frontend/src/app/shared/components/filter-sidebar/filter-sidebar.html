@@ -1,0 +1,72 @@
+<aside id="catalog-filter-content" aria-labelledby="catalog-filter-heading" [class.is-expanded]="expanded()">
+  <div class="filter-panel">
+    <h2 id="catalog-filter-heading">
+      <mat-icon aria-hidden="true">tune</mat-icon>
+      Search and Filters
+    </h2>
+    <form
+      [formGroup]="filtersForm()"
+      (ngSubmit)="applyFilters.emit(minPrice.validity.badInput || maxPrice.validity.badInput)"
+      aria-labelledby="catalog-filter-heading"
+    >
+      <label class="search-field">
+        <mat-icon aria-hidden="true">search</mat-icon>
+        <input
+          type="search"
+          formControlName="q"
+          placeholder="Search products"
+          aria-label="Search product titles"
+          enterkeyhint="search"
+        />
+      </label>
+
+      <label class="filter-field">
+        <span>Category</span>
+        <select formControlName="category">
+          <option value="">All categories</option>
+          @for (category of categories(); track category.id) {
+            <option [value]="category.id">{{ category.label }}</option>
+          }
+        </select>
+      </label>
+
+      <label class="filter-field">
+        <span>Sort by</span>
+        <select formControlName="sort">
+          <option value="newest">Newest</option>
+          <option value="priceAsc">Price low to high</option>
+          <option value="priceDesc">Price high to low</option>
+        </select>
+      </label>
+
+      <fieldset class="price-filter">
+        <legend>Price range (USD)</legend>
+        <div class="price-fields">
+          <label class="filter-field">
+            <span>Min</span>
+            <input #minPrice type="number" min="0" step="any" formControlName="minPrice" placeholder="Any" />
+          </label>
+          <label class="filter-field">
+            <span>Max</span>
+            <input #maxPrice type="number" min="0" step="any" formControlName="maxPrice" placeholder="Any" />
+          </label>
+        </div>
+        @if (filterError()) {
+          <p class="filter-error" role="alert">{{ filterError() }}</p>
+        }
+      </fieldset>
+
+      <div class="filter-actions">
+        <button mat-flat-button type="submit">Search and filter</button>
+        <button mat-button type="button" (click)="clearFilters.emit()">Reset</button>
+      </div>
+    </form>
+
+    @if (categoriesFailed()) {
+      <div class="category-status">
+        <output>Categories are unavailable.</output>
+        <button mat-button type="button" (click)="retryCategories.emit()">Retry categories</button>
+      </div>
+    }
+  </div>
+</aside>

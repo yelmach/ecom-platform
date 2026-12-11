@@ -2,6 +2,10 @@ package ecom.product_service.dto.request;
 
 import java.util.List;
 
+import com.fasterxml.jackson.annotation.JsonSetter;
+import com.fasterxml.jackson.annotation.Nulls;
+
+import ecom.product_service.model.ProductCategory;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -17,6 +21,9 @@ public class ProductUpdateRequest {
 
     @Size(max = 2000, message = "Description cannot exceed 2000 characters")
     private String description;
+
+    @JsonSetter(nulls = Nulls.FAIL)
+    private ProductCategory category;
 
     @DecimalMin(value = "0.01", message = "Price must be greater than 0")
     private Double price;

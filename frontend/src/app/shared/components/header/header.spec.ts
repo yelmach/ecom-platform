@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed, fakeAsync, flush } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { MatDialog } from '@angular/material/dialog';
 import { signal } from '@angular/core';
 import { of, Subject, throwError } from 'rxjs';
@@ -7,6 +7,7 @@ import { of, Subject, throwError } from 'rxjs';
 import { Header } from './header';
 import { AuthService } from '../../../core/services/auth.service';
 import { MediaService } from '../../../core/services/media.service';
+import { FilterResetService } from '../../../core/services/filter-reset.service';
 import { User } from '../../../core/models/user';
 import { ProfileImageResponse } from '../../../core/models/media';
 import { ProfileDialog } from '../user-profile/user-profile';
@@ -46,7 +47,7 @@ describe('Header Component', () => {
     await TestBed.configureTestingModule({
       imports: [Header],
       providers: [
-        provideRouter([]), // Required for RouterLink
+        provideRouter([{ path: 'shop', component: Header }, { path: 'login', component: Header }]),
         { provide: AuthService, useValue: authServiceSpy },
         { provide: MediaService, useValue: mediaServiceSpy },
         { provide: MatDialog, useValue: dialogSpy },
@@ -60,6 +61,41 @@ describe('Header Component', () => {
   it('should create the component', () => {
     fixture.detectChanges();
     expect(component).toBeTruthy();
+  });
+
+  it('requests a filter reset when the 01Market link is clicked', () => {
+    spyOn(TestBed.inject(Router), 'navigateByUrl').and.resolveTo(true);
+    const reset = spyOn(TestBed.inject(FilterResetService), 'reset');
+    fixture.detectChanges();
+
+    fixture.nativeElement.querySelector('.brand').click();
+
+    expect(reset).toHaveBeenCalledTimes(1);
+  });
+
+  it('requests a filter toggle from the shop navbar and displays the input state', async () => {
+    const router = TestBed.inject(Router);
+    fixture.detectChanges();
+
+    await router.navigateByUrl('/shop');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const toggle: HTMLButtonElement = fixture.nativeElement.querySelector('.nav-start .filter-toggle');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    const toggleRequested = jasmine.createSpy('toggleRequested');
+    component.toggleFilters.subscribe(toggleRequested);
+    toggle.click();
+    expect(toggleRequested).toHaveBeenCalledTimes(1);
+
+    fixture.componentRef.setInput('filtersExpanded', true);
+    fixture.detectChanges();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+
+    await router.navigateByUrl('/login');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.filter-toggle')).toBeNull();
   });
 
   describe('Avatar Effect', () => {

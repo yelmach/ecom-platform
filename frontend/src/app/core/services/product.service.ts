@@ -1,6 +1,6 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { Page, Product, ProductFormData, ProductUpdateData } from '../models/product';
+import { Page, Product, ProductCategory, ProductFilters, ProductFormData, ProductUpdateData } from '../models/product';
 import { Observable } from 'rxjs';
 
 @Injectable({
@@ -9,9 +9,19 @@ import { Observable } from 'rxjs';
 export class ProductService {
   private readonly http = inject(HttpClient);
 
-  getAllProduct(page = 0, size = 10): Observable<Page<Product>> {
-    const params = new HttpParams().set('page', page).set('size', size);
+  getAllProduct(page = 0, size = 20, filters: ProductFilters = {}): Observable<Page<Product>> {
+    const params = new HttpParams().set('page', page).set('size', size).appendAll({
+      ...(filters.q?.trim() ? { q: filters.q.trim() } : {}),
+      ...(filters.category ? { category: filters.category } : {}),
+      ...(filters.minPrice !== undefined ? { minPrice: filters.minPrice } : {}),
+      ...(filters.maxPrice !== undefined ? { maxPrice: filters.maxPrice } : {}),
+      ...(filters.sort ? { sort: filters.sort } : {}),
+    });
     return this.http.get<Page<Product>>('/products', { params });
+  }
+
+  getCategories(): Observable<ProductCategory[]> {
+    return this.http.get<ProductCategory[]>('/products/categories');
   }
 
   getMyProducts(page = 0, size = 10): Observable<Page<Product>> {
