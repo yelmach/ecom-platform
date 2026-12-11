@@ -25,6 +25,8 @@ import reactor.core.publisher.Mono;
 public class SecurityConfig {
 
     private static final String SELLER = "SELLER";
+    private static final String PRODUCTS_PATH = "/products";
+    private static final String PRODUCTS_PATH_PATTERN = "/products/*";
 
     @Bean
     @Order(1)
@@ -34,9 +36,9 @@ public class SecurityConfig {
         return statelessApi(http)
                 .securityMatcher(protectedEndpoints())
                 .authorizeExchange(authorize -> authorize
-                        .pathMatchers(HttpMethod.POST, "/products", "/media/images").hasRole(SELLER)
-                        .pathMatchers(HttpMethod.PUT, "/products/*").hasRole(SELLER)
-                        .pathMatchers(HttpMethod.DELETE, "/products/*").hasRole(SELLER)
+                        .pathMatchers(HttpMethod.POST, PRODUCTS_PATH, "/media/images").hasRole(SELLER)
+                        .pathMatchers(HttpMethod.PUT, PRODUCTS_PATH_PATTERN).hasRole(SELLER)
+                        .pathMatchers(HttpMethod.DELETE, PRODUCTS_PATH_PATTERN).hasRole(SELLER)
                         .anyExchange().authenticated())
                 .oauth2ResourceServer(resourceServer -> resourceServer
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter)))
@@ -50,7 +52,7 @@ public class SecurityConfig {
                 .authorizeExchange(authorize -> authorize
                         .pathMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .pathMatchers(HttpMethod.POST, "/auth/login", "/auth/register").permitAll()
-                        .pathMatchers(HttpMethod.GET, "/products", "/products/*").permitAll()
+                        .pathMatchers(HttpMethod.GET, PRODUCTS_PATH, PRODUCTS_PATH_PATTERN).permitAll()
                         .pathMatchers(HttpMethod.GET, "/media/images/*", "/media/profile/*").permitAll()
                         .pathMatchers(HttpMethod.GET, "/ecom-media/**", "/actuator/health").permitAll()
                         .pathMatchers(HttpMethod.HEAD, "/ecom-media/**").permitAll()
@@ -71,21 +73,22 @@ public class SecurityConfig {
 
     private ServerWebExchangeMatcher protectedEndpoints() {
         return new OrServerWebExchangeMatcher(
+                pathMatchers("/cart", "/cart/**", "/orders", "/orders/**"),
                 pathMatchers(HttpMethod.GET, "/products/me", "/users/me"),
                 pathMatchers(HttpMethod.PATCH, "/users/me"),
-                pathMatchers(HttpMethod.POST, "/products", "/media/images", "/media/profile"),
-                pathMatchers(HttpMethod.PUT, "/products/*"),
-                pathMatchers(HttpMethod.DELETE, "/products/*"));
+                pathMatchers(HttpMethod.POST, PRODUCTS_PATH, "/media/images", "/media/profile"),
+                pathMatchers(HttpMethod.PUT, PRODUCTS_PATH_PATTERN),
+                pathMatchers(HttpMethod.DELETE, PRODUCTS_PATH_PATTERN));
     }
 
     private ServerHttpSecurity statelessApi(ServerHttpSecurity http) {
         return http
-                .csrf(csrf -> csrf.disable())
+                .csrf(ServerHttpSecurity.CsrfSpec::disable)
                 .cors(withDefaults())
-                .httpBasic(httpBasic -> httpBasic.disable())
-                .formLogin(formLogin -> formLogin.disable())
-                .logout(logout -> logout.disable())
-                .requestCache(requestCache -> requestCache.disable())
+                .httpBasic(ServerHttpSecurity.HttpBasicSpec::disable)
+                .formLogin(ServerHttpSecurity.FormLoginSpec::disable)
+                .logout(ServerHttpSecurity.LogoutSpec::disable)
+                .requestCache(ServerHttpSecurity.RequestCacheSpec::disable)
                 .securityContextRepository(NoOpServerSecurityContextRepository.getInstance());
     }
 }

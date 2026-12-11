@@ -1,0 +1,20 @@
+server:
+  port: ${ORDER_SERVICE_PORT}
+
+spring:
+  config:
+    import: optional:file:../../.env.local[.properties]
+  application:
+    name: order-service
+  mongodb:
+    uri: mongodb://${MONGO_USERNAME}:${MONGO_PASSWORD}@${MONGO_HOST}:${MONGO_PORT}/${MONGO_ORDER_DATABASE}?authSource=admin
+  data:
+    mongodb:
+      auto-index-creation: true
+
+eureka:
+  client:
+    register-with-eureka: true
+    fetch-registry: true
+    service-url:
+      defaultZone: http://${EUREKA_HOST}:${EUREKA_PORT}/eureka/
