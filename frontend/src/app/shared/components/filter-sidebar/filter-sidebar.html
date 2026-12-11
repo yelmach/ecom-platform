@@ -4,7 +4,11 @@
       <mat-icon aria-hidden="true">tune</mat-icon>
       Search and Filters
     </h2>
-    <form [formGroup]="filtersForm()" (ngSubmit)="applyFilters.emit()" aria-labelledby="catalog-filter-heading">
+    <form
+      [formGroup]="filtersForm()"
+      (ngSubmit)="applyFilters.emit(minPrice.validity.badInput || maxPrice.validity.badInput)"
+      aria-labelledby="catalog-filter-heading"
+    >
       <label class="search-field">
         <mat-icon aria-hidden="true">search</mat-icon>
         <input
@@ -40,11 +44,11 @@
         <div class="price-fields">
           <label class="filter-field">
             <span>Min</span>
-            <input type="number" min="0" step="any" formControlName="minPrice" placeholder="Any" />
+            <input #minPrice type="number" min="0" step="any" formControlName="minPrice" placeholder="Any" />
           </label>
           <label class="filter-field">
             <span>Max</span>
-            <input type="number" min="0" step="any" formControlName="maxPrice" placeholder="Any" />
+            <input #maxPrice type="number" min="0" step="any" formControlName="maxPrice" placeholder="Any" />
           </label>
         </div>
         @if (filterError()) {

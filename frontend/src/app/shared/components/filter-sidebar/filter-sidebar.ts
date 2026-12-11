@@ -15,7 +15,7 @@ export class FilterSidebar {
   readonly categories = input.required<readonly ProductCategory[]>();
   readonly categoriesFailed = input(false);
   readonly filterError = input('');
-  readonly applyFilters = output<void>();
+  readonly applyFilters = output<boolean>();
   readonly clearFilters = output<void>();
   readonly retryCategories = output<void>();
   readonly expanded = input(false);

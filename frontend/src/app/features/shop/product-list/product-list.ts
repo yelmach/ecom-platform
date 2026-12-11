@@ -76,7 +76,12 @@ export class ProductList implements OnInit {
     });
   }
 
-  applyFilters(closePanel = true): void {
+  applyFilters({ closePanel = true, invalidPrice = false } = {}): void {
+    if (invalidPrice) {
+      this.filterError.set('Enter a valid price.');
+      return;
+    }
+
     const { q, category, minPrice, maxPrice, sort } = this.filtersForm.getRawValue();
     if ([minPrice, maxPrice].some((price) => price !== null && (!Number.isFinite(price) || price < 0))) {
       this.filterError.set('Enter a price of zero or more.');
@@ -103,7 +108,7 @@ export class ProductList implements OnInit {
 
   clearFilters(): void {
     this.filtersForm.reset();
-    this.applyFilters(false);
+    this.applyFilters({ closePanel: false });
   }
 
   loadProducts(): void {

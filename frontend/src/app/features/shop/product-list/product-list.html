@@ -6,7 +6,7 @@
       [categories]="categories()"
       [categoriesFailed]="categoriesFailed()"
       [filterError]="filterError()"
-      (applyFilters)="applyFilters()"
+      (applyFilters)="applyFilters({ invalidPrice: $event })"
       (clearFilters)="clearFilters()"
       (retryCategories)="loadCategories()"
     />

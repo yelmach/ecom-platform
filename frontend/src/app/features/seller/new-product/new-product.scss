@@ -128,6 +128,11 @@ mat-form-field {
 
 /* ===== Dropzone ===== */
 .dropzone {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  background: transparent;
   border: 2px dashed var(--mat-sys-outline-variant);
   border-radius: var(--mat-sys-corner-medium);
   padding: 32px;
