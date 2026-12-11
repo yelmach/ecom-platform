@@ -37,6 +37,10 @@ spring:
               uri: lb://MEDIA-SERVICE
               predicates:
                 - Path=/media/**
+            - id: order-service
+              uri: lb://ORDER-SERVICE
+              predicates:
+                - Path=/cart,/cart/**,/orders,/orders/**
 
 eureka:
   client:

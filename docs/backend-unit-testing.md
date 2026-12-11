@@ -152,7 +152,7 @@ cd backend/user-service
 ### Run tests for all backend services (manual)
 
 ```bash
-for s in discovery-service gateway-service user-service product-service media-service; do
+for s in discovery-service gateway-service user-service product-service media-service order-service; do
   (cd "backend/$s" && ./mvnw -B -ntp test) || exit 1
 done
 ```

@@ -11,6 +11,7 @@ Backend services:
 - `user-service` (auth + profile)
 - `product-service` (catalog management)
 - `media-service` (image upload + media metadata)
+- `order-service` (carts and orders system)
 
 Supporting infrastructure:
 
@@ -35,8 +36,8 @@ Frontend:
 | Mode                          | What runs in Docker                                            | What runs on your computer/VM                |
 | ----------------------------- | -------------------------------------------------------------- | -------------------------------------------- |
 | Full Docker development       | All application services and infrastructure, built from source | Browser                                      |
-| Local application development | MongoDB, MinIO, Kafka and Eureka                               | Four business/gateway services and Angular   |
-| All Java services locally     | MongoDB, MinIO and Kafka                                       | All five Java services and Angular           |
+| Local application development | MongoDB, MinIO, Kafka and Eureka                               | Five business/gateway services and Angular   |
+| All Java services locally     | MongoDB, MinIO and Kafka                                       | All six Java services and Angular           |
 | Manual production             | Published application images and infrastructure                | Caddy on Ubuntu                              |
 | Jenkins deployment            | Same production stack plus separate Jenkins/SonarQube stacks   | Caddy on Ubuntu; deployment runs through SSH |
 
@@ -122,6 +123,7 @@ user/product before media so their Kafka topics are available:
 cd backend/user-service && ./mvnw spring-boot:run
 cd backend/product-service && ./mvnw spring-boot:run
 cd backend/media-service && ./mvnw spring-boot:run
+cd backend/order-service && ./mvnw spring-boot:run
 cd backend/gateway-service && ./mvnw spring-boot:run
 ```
 
@@ -144,7 +146,7 @@ make dev-infra-down
 
 ### Run Eureka locally too
 
-If you want all five Java services in your IDE, start only the three backing
+If you want all six Java services in your IDE, start only the three backing
 services in Docker instead of `make dev-infra-up`:
 
 ```bash
@@ -185,6 +187,7 @@ broker operations. See [Kafka events](docs/kafka-events.md) for event details.
 | Product service                  |               6202 |
 | Media service                    |               6203 |
 | Eureka                           |               6204 |
+| Order service                    |               6205 |
 | MongoDB                          |               6210 |
 | MinIO API / console              |        6220 / 6221 |
 | Kafka Docker / controller / host | 6230 / 6231 / 6232 |

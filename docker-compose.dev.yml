@@ -204,6 +204,30 @@ services:
       - ecom-network
 
   # ----------------------------
+  # ORDER SERVICE
+  # ----------------------------
+  order-service:
+    build:
+      context: ./backend/order-service
+    container_name: ecom-order-service
+    env_file:
+      - ./.env
+    depends_on:
+      mongo:
+        condition: service_healthy
+      discovery-service:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD-SHELL, "curl -fsS http://localhost:${ORDER_SERVICE_PORT}/actuator/health | grep -q '\"status\":\"UP\"'"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      - ecom-network
+
+  # ----------------------------
   # API GATEWAY
   # ----------------------------
   gateway-service:
@@ -222,6 +246,8 @@ services:
       product-service:
         condition: service_healthy
       media-service:
+        condition: service_healthy
+      order-service:
         condition: service_healthy
     ports:
       - "127.0.0.1:${GATEWAY_PORT}:${GATEWAY_PORT}"
