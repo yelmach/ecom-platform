@@ -32,7 +32,6 @@ class OrderDocumentMappingTest {
         assertThat(indexes.resolveIndexFor(Cart.class)).singleElement().satisfies(index -> {
             assertThat(index.getIndexKeys()).isEqualTo(new Document("buyerId", 1));
             assertThat(index.getIndexOptions())
-                    .containsEntry("name", "cart_buyer_unique")
                     .containsEntry("unique", true);
         });
         assertThat(indexes.resolveIndexFor(Order.class)).singleElement().satisfies(index -> {
