@@ -4,11 +4,11 @@ import { ReactiveFormsModule, FormGroup, FormControl, Validators } from '@angula
 import { ActivatedRoute, Router } from '@angular/router';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
-import { MatIcon, MatIconModule } from '@angular/material/icon';
+import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { finalize, map, Observable, of, switchMap, tap } from 'rxjs';
 import { ProductService } from '../../../core/services/product.service';
-import { Product } from '../../../core/models/product';
+import { Product, ProductCategory } from '../../../core/models/product';
 import { MediaService } from '../../../core/services/media.service';
 
 interface ImagePreview {
@@ -19,7 +19,7 @@ interface ImagePreview {
 
 @Component({
   selector: 'app-new-product',
-  imports: [ReactiveFormsModule, MatFormFieldModule, MatInputModule, MatIconModule, MatButtonModule, MatIcon],
+  imports: [ReactiveFormsModule, MatFormFieldModule, MatInputModule, MatIconModule, MatButtonModule],
   templateUrl: './new-product.html',
   styleUrl: './new-product.scss',
 })
@@ -38,6 +38,9 @@ export class NewProduct implements OnInit {
   readonly images = signal<ImagePreview[]>([]);
   readonly imageError = signal('');
   readonly isDragging = signal(false);
+  readonly categories = signal<ProductCategory[]>([]);
+  readonly categoriesFailed = signal(false);
+  readonly initialCategory = signal('');
   private readonly initialEditSignature = signal<string | null>(null);
 
   readonly productForm = new FormGroup({
@@ -49,6 +52,7 @@ export class NewProduct implements OnInit {
       nonNullable: true,
       validators: [Validators.maxLength(2000)],
     }),
+    category: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
     price: new FormControl<number | null>(null, {
       validators: [Validators.required, Validators.min(0.01)],
     }),
@@ -58,20 +62,32 @@ export class NewProduct implements OnInit {
   });
 
   ngOnInit() {
+    this.loadCategories();
     const id = this.route.snapshot.paramMap.get('id');
     if (id) {
       this.isEditMode.set(true);
       this.editProductId = id;
       this.productService.getSingleProduct(id).subscribe((product: Product) => {
+        const category = product.category ?? '';
+        this.initialCategory.set(category);
         this.productForm.patchValue({
           name: product.name,
           description: product.description,
+          category,
           price: product.price,
           quantity: product.quantity,
         });
         this.loadExistingImages(product);
       });
     }
+  }
+
+  loadCategories(): void {
+    this.categoriesFailed.set(false);
+    this.productService.getCategories().subscribe({
+      next: (categories) => this.categories.set(categories),
+      error: () => this.categoriesFailed.set(true),
+    });
   }
 
   onFileSelected(event: Event): void {
@@ -128,6 +144,9 @@ export class NewProduct implements OnInit {
         description: formValue.description,
         price: formValue.price!,
         quantity: formValue.quantity!,
+        ...(formValue.category && formValue.category !== this.initialCategory()
+          ? { category: formValue.category }
+          : {}),
       };
 
       this.resolveEditMediaIds()
@@ -146,6 +165,7 @@ export class NewProduct implements OnInit {
       const payload = {
         name: formValue.name,
         description: formValue.description,
+        category: formValue.category,
         price: formValue.price!,
         quantity: formValue.quantity!,
         mediaIds: [] as string[],
@@ -157,6 +177,7 @@ export class NewProduct implements OnInit {
             // A later upload failure must not create a second product on retry.
             this.editProductId = createdProduct.id;
             this.isEditMode.set(true);
+            this.initialCategory.set(createdProduct.category ?? '');
             this.captureInitialEditState(createdProduct, []);
             const files = this.images().filter((image) => image.file).map((image) => image.file!);
             if (!files.length) {
@@ -358,6 +379,7 @@ export class NewProduct implements OnInit {
     const currentSignature = this.toStateSignature(
       formValue.name,
       formValue.description,
+      formValue.category,
       formValue.price,
       formValue.quantity,
       this.getCurrentReferencedMediaIds(),
@@ -375,6 +397,7 @@ export class NewProduct implements OnInit {
       this.toStateSignature(
         product.name,
         product.description,
+        this.initialCategory(),
         product.price,
         product.quantity,
         initialMediaIds,
@@ -391,6 +414,7 @@ export class NewProduct implements OnInit {
   private toStateSignature(
     name: string,
     description: string,
+    category: string,
     price: number | null,
     quantity: number | null,
     mediaIds: string[],
@@ -398,6 +422,7 @@ export class NewProduct implements OnInit {
     return JSON.stringify({
       name,
       description,
+      category,
       price,
       quantity,
       mediaIds,

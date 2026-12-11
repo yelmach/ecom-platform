@@ -21,14 +21,20 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.web.server.ResponseStatusException;
 
 import ecom.product_service.dto.request.ProductRequest;
+import ecom.product_service.dto.request.ProductSearch;
 import ecom.product_service.dto.request.ProductUpdateRequest;
 import ecom.product_service.dto.response.ProductResponse;
 import ecom.product_service.exception.ProductNotFoundException;
 import ecom.product_service.exception.ProductOwnershipException;
 import ecom.product_service.model.Product;
+import ecom.product_service.model.ProductCategory;
+import org.bson.Document;
+import org.mockito.ArgumentCaptor;
+import org.springframework.data.mongodb.core.query.Query;
 import ecom.product_service.repository.ProductRepository;
 
 @ExtendWith(MockitoExtension.class)
@@ -66,14 +72,42 @@ class ProductServiceTest {
 
     @Test
     void getProducts_ShouldReturnMappedPage() {
-        Page<Product> productPage = new PageImpl<>(List.of(product));
-        when(productRepository.findAll(any(Pageable.class))).thenReturn(productPage);
+        var search = ProductSearch.fromParameters(null, null, "  ", null, null, null, null);
+        when(productRepository.searchProducts(new Document(), search.pageable()))
+                .thenReturn(new PageImpl<>(List.of(product), search.pageable(), 1));
 
-        Page<ProductResponse> response = productService.getProducts(0, 10);
+        Page<ProductResponse> response = productService.getProducts(search);
 
+        assertEquals(0, response.getNumber());
+        assertEquals(20, response.getSize());
         assertEquals(1, response.getTotalElements());
         assertEquals("prod-1", response.getContent().get(0).getId());
         assertEquals("Keyboard", response.getContent().get(0).getName());
+        org.junit.jupiter.api.Assertions.assertNull(response.getContent().get(0).getCategory());
+    }
+
+    @Test
+    void combinesFiltersAndPassesPaginationToRepository() {
+        var search = ProductSearch.fromParameters("2", "10", " mechanical   key ", "keyboards", "25", "100", "priceDesc");
+        when(productRepository.searchProducts(any(Document.class), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(product), search.pageable(), 40));
+
+        var page = productService.getProducts(search);
+
+        var filters = ArgumentCaptor.forClass(Document.class);
+        var pagination = ArgumentCaptor.forClass(Pageable.class);
+        verify(productRepository).searchProducts(filters.capture(), pagination.capture());
+        var filter = filters.getValue();
+        assertEquals(new Document("$regex", search.titlePattern()).append("$options", "i"), filter.get("name"));
+        assertEquals("keyboards", filter.getString("category"));
+        assertEquals(new Document("$gte", 25.0).append("$lte", 100.0), filter.get("price"));
+        assertEquals(java.util.Set.of("name", "category", "price"), filter.keySet());
+        var pageable = pagination.getValue();
+        assertEquals(Sort.by(Sort.Direction.DESC, "price", "id"), pageable.getSort());
+        assertEquals(20, pageable.getOffset());
+        assertEquals(10, pageable.getPageSize());
+        assertEquals(40, page.getTotalElements());
+        assertEquals(4, page.getTotalPages());
     }
 
     @Test
@@ -108,6 +142,7 @@ class ProductServiceTest {
     void createProduct_ShouldCreateWithEmptyMediaIds() {
         ProductRequest request = new ProductRequest();
         request.setName("Mouse");
+        request.setCategory(ProductCategory.MOUSE);
         request.setDescription("Gaming mouse");
         request.setPrice(49.99);
         request.setQuantity(10);
@@ -116,6 +151,7 @@ class ProductServiceTest {
                 .id("prod-2")
                 .name("Mouse")
                 .description("Gaming mouse")
+                .category("mouse")
                 .price(49.99)
                 .quantity(10)
                 .mediaIds(List.of())
@@ -129,6 +165,9 @@ class ProductServiceTest {
         assertNotNull(response);
         assertEquals("prod-2", response.getId());
         assertEquals("seller-1", response.getSellerId());
+        assertEquals("mouse", response.getCategory());
+        verify(productRepository).save(org.mockito.ArgumentMatchers.argThat(savedProduct ->
+                "mouse".equals(savedProduct.getCategory())));
         assertEquals(0, response.getMediaIds().size());
     }
 
@@ -153,6 +192,7 @@ class ProductServiceTest {
     void updateProduct_ShouldUpdateFieldsAndMedia() {
         ProductUpdateRequest request = new ProductUpdateRequest();
         request.setName("Keyboard Pro");
+        request.setCategory(ProductCategory.KEYBOARDS);
         request.setDescription("Updated");
         request.setPrice(99.99);
         request.setQuantity(7);
@@ -167,6 +207,7 @@ class ProductServiceTest {
                             .getUpdateObject().get("$set", org.bson.Document.class);
                     product.setName(changes.getString("name"));
                     product.setDescription(changes.getString("description"));
+                    product.setCategory(changes.getString("category"));
                     product.setPrice(changes.getDouble("price"));
                     product.setQuantity(changes.getInteger("quantity"));
                     product.setMediaIds(changes.getList("mediaIds", String.class));
@@ -177,11 +218,28 @@ class ProductServiceTest {
 
         assertEquals("Keyboard Pro", response.getName());
         assertEquals("Updated", response.getDescription());
+        assertEquals("keyboards", response.getCategory());
         assertEquals(99.99, response.getPrice());
         assertEquals(7, response.getQuantity());
         assertEquals(List.of("m2", "m3"), response.getMediaIds());
         verify(mediaValidationService).validateProductMediaReferences("prod-1", List.of("m2", "m3"));
         verify(productEventProducer).publishProductImagesDetached("prod-1", List.of("m1"));
+    }
+
+    @Test
+    void mediaOnlyUpdateDoesNotWriteCategory() {
+        product.setCategory("keyboards");
+        var request = new ProductUpdateRequest();
+        request.setMediaIds(List.of("m1"));
+        when(productRepository.findById("prod-1")).thenReturn(Optional.of(product));
+        var update = ArgumentCaptor.forClass(org.springframework.data.mongodb.core.query.Update.class);
+        when(mongoTemplate.findAndModify(any(Query.class), update.capture(),
+                any(org.springframework.data.mongodb.core.FindAndModifyOptions.class), eq(Product.class)))
+                .thenReturn(product);
+
+        assertEquals("keyboards", productService.updateProduct("prod-1", request, "seller-1").getCategory());
+        org.junit.jupiter.api.Assertions.assertFalse(update.getValue().getUpdateObject()
+                .get("$set", Document.class).containsKey("category"));
     }
 
     @Test

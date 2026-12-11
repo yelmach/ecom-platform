@@ -145,10 +145,23 @@
   margin: 0 0 4px;
 }
 
-.product-quantity {
+.product-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
   font: var(--mat-sys-body-small);
   color: var(--mat-sys-on-surface-variant);
   margin: 0 0 8px;
+}
+
+.product-category {
+  overflow-wrap: anywhere;
+}
+
+.product-quantity {
+  flex: none;
+  text-align: right;
 }
 
 .feet {

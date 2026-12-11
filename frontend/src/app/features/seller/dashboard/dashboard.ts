@@ -1,4 +1,5 @@
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { CurrencyPipe } from '@angular/common';
 import { MatButton, MatIconButton } from '@angular/material/button';
@@ -32,6 +33,11 @@ export class Dashboard implements OnInit {
   private readonly mediaService = inject(MediaService);
   private readonly router = inject(Router);
   private readonly dialog = inject(MatDialog);
+
+  private readonly categoryLabels = toSignal(this.productService.getCategories().pipe(
+    map((categories) => new Map(categories.map(({ id, label }) => [id, label]))),
+    catchError(() => of(new Map<string, string>())),
+  ), { initialValue: new Map<string, string>() });
 
   products = signal<Product[]>([]);
   productImageUrls = signal<Record<string, string>>({});
@@ -95,6 +101,10 @@ export class Dashboard implements OnInit {
 
   navigateToCreate(): void {
     this.router.navigateByUrl('/seller/create');
+  }
+
+  categoryLabel(category: Product['category']): string {
+    return category ? this.categoryLabels().get(category) ?? category : 'Uncategorized';
   }
 
   getProductImageUrl(product: Product): string {

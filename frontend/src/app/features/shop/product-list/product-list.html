@@ -1,29 +1,58 @@
 <div class="product-list-container">
-  <div class="product-grid">
-    @for (product of products(); track product.id) {
-      <div class="product-card">
-        <div class="product-image">
-          <img [src]="getProductImageUrl(product)" [alt]="product.name" />
-        </div>
-        <div class="product-info">
-          <h3 class="product-name">{{ product.name }}</h3>
-          <div class="feet">
-            <p class="product-price">{{ product.price | currency }}</p>
-            <button matButton (click)="openProductDetails(product)">
-              View detail
-              <mat-icon iconPositionEnd>arrow_forward</mat-icon>
-            </button>
-          </div>
-        </div>
-      </div>
-    }
+  <div class="catalog-sidebar" cdkScrollable>
+    <app-filter-sidebar
+      [filtersForm]="filtersForm"
+      [expanded]="filtersExpanded()"
+      [categories]="categories()"
+      [categoriesFailed]="categoriesFailed()"
+      [filterError]="filterError()"
+      (applyFilters)="applyFilters({ invalidPrice: $event })"
+      (clearFilters)="clearFilters()"
+      (retryCategories)="loadCategories()"
+    />
   </div>
 
-  <div appInfiniteScroll [enabled]="canLoadMore()" (scrolled)="loadProducts()"></div>
-
-  @if (loading()) {
-    <div class="loading-indicator">
-      <mat-spinner diameter="40" />
+  <section class="catalog-results" aria-label="Product results" [attr.aria-busy]="loading()">
+    <div class="product-grid">
+      @for (product of products(); track product.id) {
+        <div class="product-card">
+          <div class="product-image">
+            <img [src]="getProductImageUrl(product)" [alt]="product.name" />
+          </div>
+          <div class="product-info">
+            <h2 class="product-name">{{ product.name }}</h2>
+            @if (categoryLabel(product.category); as label) {
+              <p class="product-category">{{ label }}</p>
+            }
+            <div class="feet">
+              <p class="product-price">{{ product.price | currency }}</p>
+              <button matButton (click)="openProductDetails(product)">
+                View detail
+                <mat-icon iconPositionEnd>arrow_forward</mat-icon>
+              </button>
+            </div>
+          </div>
+        </div>
+      }
     </div>
-  }
+
+    <div appInfiniteScroll [enabled]="canLoadMore()" (scrolled)="loadProducts()"></div>
+
+    @if (loading()) {
+      <output class="loading-indicator">
+        <mat-spinner diameter="40" aria-label="Loading products" />
+      </output>
+    } @else if (loadError()) {
+      <div class="results-state">
+        <p role="alert">Products could not be loaded.</p>
+        <button mat-stroked-button type="button" (click)="loadProducts()">Retry</button>
+      </div>
+    } @else if (!products().length) {
+      <output class="results-state">No products found.</output>
+    } @else if (canLoadMore()) {
+      <div class="results-state">
+        <button mat-stroked-button type="button" (click)="loadProducts()">Load more products</button>
+      </div>
+    }
+  </section>
 </div>
