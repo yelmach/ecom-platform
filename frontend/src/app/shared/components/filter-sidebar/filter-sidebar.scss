@@ -69,6 +69,60 @@
   }
 }
 
+.filter-field select {
+  align-items: center;
+  min-height: 44px;
+  padding-inline: 12px;
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--mat-sys-primary);
+  }
+}
+
+@supports (appearance: base-select) and selector(select::picker(select)) {
+  .filter-field select {
+    &,
+    &::picker(select) {
+      appearance: base-select;
+    }
+
+    &::picker(select) {
+      margin-block: 4px;
+      padding: 4px;
+      border: 1px solid var(--mat-sys-outline-variant);
+      border-radius: var(--mat-sys-corner-medium);
+      background: var(--mat-sys-surface-container-high);
+      color: var(--mat-sys-on-surface);
+      box-shadow: var(--mat-sys-level2);
+    }
+
+    option {
+      padding: 8px 12px;
+      border-radius: var(--mat-sys-corner-small);
+
+      &:checked {
+        background: var(--mat-sys-primary-container);
+        color: var(--mat-sys-on-primary-container);
+      }
+    }
+
+    &[formControlName='category'] {
+      --option-height: 2.5rem;
+
+      &::picker(select) {
+        box-sizing: content-box;
+        max-block-size: calc(4 * var(--option-height));
+        overflow-y: auto;
+      }
+
+      option {
+        min-block-size: var(--option-height);
+      }
+    }
+  }
+}
+
 .search-field {
   display: flex;
   align-items: center;

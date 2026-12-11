@@ -1,5 +1,5 @@
-<app-header [filtersExpanded]="filtersExpanded()" (toggleFilters)="filtersExpanded.set(!filtersExpanded())" />
-<main class="app-content">
+<app-header [filtersExpanded]="filtersExpanded()" (toggleFilters)="filtersExpanded.set(!filtersExpanded()); filtersExpanded() && content.scrollTo(0, 0)" />
+<main #content class="app-content">
   <router-outlet
     [routerOutletData]="filtersExpanded()"
     (activate)="onRouteActivate($event)"

@@ -74,6 +74,49 @@ mat-form-field {
   width: 100%;
 }
 
+#seller-product-category:not(:disabled) {
+  cursor: pointer;
+}
+
+@supports (appearance: base-select) and selector(select::picker(select)) {
+  #seller-product-category {
+    --option-height: 2.5rem;
+
+    &,
+    &::picker(select) {
+      appearance: base-select;
+    }
+
+    &::picker(select) {
+      box-sizing: content-box;
+      max-block-size: calc(4 * var(--option-height));
+      overflow-y: auto;
+      margin-block: 4px;
+      padding: 4px;
+      border: 1px solid var(--mat-sys-outline-variant);
+      border-radius: var(--mat-sys-corner-medium);
+      background: var(--mat-sys-surface-container-high);
+      color: var(--mat-sys-on-surface);
+      box-shadow: var(--mat-sys-level2);
+    }
+
+    option {
+      min-block-size: var(--option-height);
+      padding: 8px 12px;
+      border-radius: var(--mat-sys-corner-small);
+
+      &:checked {
+        background: var(--mat-sys-primary-container);
+        color: var(--mat-sys-on-primary-container);
+      }
+    }
+
+    &::picker-icon {
+      display: none;
+    }
+  }
+}
+
 .row {
   display: flex;
   gap: 16px;
