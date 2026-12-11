@@ -80,6 +80,19 @@ class SecurityConfigTest {
     }
 
     @Test
+    void cartAndOrderPathsRequireJwt() {
+        String clientToken = token(SIGNING_KEY, "CLIENT", Instant.now().plusSeconds(60));
+        String sellerToken = token(SIGNING_KEY, "SELLER", Instant.now().plusSeconds(60));
+
+        for (String path : List.of("/cart", "/cart/items/product-1", "/orders", "/orders/order-1")) {
+            webTestClient.get().uri(path).exchange().expectStatus().isUnauthorized();
+            expectUnauthorized(path, "not-a-jwt");
+            expectAllowed(HttpMethod.GET, path, clientToken);
+        }
+        expectAllowed(HttpMethod.PATCH, "/orders/order-1", sellerToken);
+    }
+
+    @Test
     void protectedEndpointRejectsMalformedExpiredAndIncorrectlySignedTokens() {
         expectUnauthorized("/products/me", "not-a-jwt");
         expectUnauthorized("/products/me", token(SIGNING_KEY, "CLIENT", Instant.now().minusSeconds(60)));
@@ -182,14 +195,26 @@ class SecurityConfigTest {
                         "media-objects=http://localhost:9000",
                         "user-service=lb://USER-SERVICE",
                         "product-service=lb://PRODUCT-SERVICE",
-                        "media-service=lb://MEDIA-SERVICE");
+                        "media-service=lb://MEDIA-SERVICE",
+                        "order-service=lb://ORDER-SERVICE");
+
+        RouteDefinition orderService = routes.stream()
+                .filter(route -> route.getId().equals("order-service"))
+                .findFirst()
+                .orElseThrow();
+
+        assertThat(orderService.getPredicates()).singleElement().satisfies(predicate -> {
+            assertThat(predicate.getName()).isEqualTo("Path");
+            assertThat(predicate.getArgs().values())
+                    .containsExactlyInAnyOrder("/cart", "/cart/**", "/orders", "/orders/**");
+        });
 
         RouteDefinition mediaObjects = routes.stream()
                 .filter(route -> route.getId().equals("media-objects"))
                 .findFirst()
                 .orElseThrow();
 
-        assertThat(mediaObjects.getUri().toString()).isEqualTo("http://localhost:9000");
+        assertThat(mediaObjects.getUri()).hasToString("http://localhost:9000");
         PredicateDefinition methodPredicate = mediaObjects.getPredicates().stream()
                 .filter(predicate -> predicate.getName().equals("Method"))
                 .findFirst()
@@ -267,13 +292,15 @@ class SecurityConfigTest {
                     path = {
                             "/auth/login", "/auth/register", "/products", "/products/{id}",
                             "/users/me", "/media/images", "/media/images/{id}", "/internal/products/{id}/ownership",
-                            "/media/profile", "/media/profile/{id}"
+                            "/media/profile", "/media/profile/{id}",
+                            "/cart", "/cart/items/{id}", "/orders", "/orders/{id}"
                     },
                     method = {
                             RequestMethod.GET, RequestMethod.POST, RequestMethod.PUT,
                             RequestMethod.PATCH, RequestMethod.DELETE
                     })
             void endpoint() {
+                // Intentionally empty: this controller only provides routes for security tests.
             }
         }
     }

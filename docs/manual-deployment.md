@@ -122,6 +122,7 @@ Before deployment, build and publish these six images with ARM64 support:
 <GHCR_PREFIX>/ecom-user-service:<IMAGE_TAG>
 <GHCR_PREFIX>/ecom-product-service:<IMAGE_TAG>
 <GHCR_PREFIX>/ecom-media-service:<IMAGE_TAG>
+<GHCR_PREFIX>/ecom-order-service:<IMAGE_TAG>
 <GHCR_PREFIX>/ecom-frontend:<IMAGE_TAG>
 ```
 
@@ -135,7 +136,7 @@ registry_prefix=ghcr.io/yelmach
 (
 set -eu
 image_tag=$(git rev-parse HEAD | cut -c1-12)
-for component in discovery-service gateway-service user-service product-service media-service frontend; do
+for component in discovery-service gateway-service user-service product-service media-service order-service frontend; do
     context="backend/$component"
     if [ "$component" = frontend ]; then context=frontend; fi
     docker build -t "$registry_prefix/ecom-$component:$image_tag" "$context"
@@ -153,7 +154,7 @@ over publishing after the initial healthy release is recorded.
 Each image must contain `linux/arm64`; include `linux/amd64` too if you want the
 same release to run on x86 machines. Infrastructure images must also support the VM architecture.
 
-The six images must exist before deployment. Tags can be overwritten on reruns.
+The seven images must exist before deployment. Tags can be overwritten on reruns.
 The [GHCR deployment ](ghcr-deployment.md) explains publishing through
 Jenkins and deploying automatically from `main` over SSH, with health checks
 and rollback.
