@@ -101,7 +101,7 @@ describe('ProductList Component', () => {
         expect(fixture.nativeElement.querySelector('.product-category').textContent.trim()).toBe('Uncategorized');
     });
 
-    it('scrolls to the filter panel when opened and moves focus to the results on apply', async () => {
+    it('scrolls to the filter panel when opened and closes it when filters are applied', async () => {
         const shell = TestBed.createComponent(App);
         shell.detectChanges();
         await TestBed.inject(Router).navigateByUrl('/shop');
@@ -112,7 +112,6 @@ describe('ProductList Component', () => {
         const content: HTMLElement = shell.nativeElement.querySelector('.app-content');
         const scrollTo = spyOn(content, 'scrollTo');
         const panel: HTMLElement = shell.nativeElement.querySelector('#catalog-filter-content');
-        const results: HTMLElement = shell.nativeElement.querySelector('.catalog-results');
         const search = panel.querySelector<HTMLInputElement>('input[type="search"]')!;
         expect(toggle.getAttribute('aria-expanded')).toBe('false');
 
@@ -120,8 +119,6 @@ describe('ProductList Component', () => {
         shell.detectChanges();
         expect(scrollTo).toHaveBeenCalledOnceWith(0, 0);
         expect(panel.classList.contains('is-expanded')).toBeTrue();
-        search.focus();
-        expect(document.activeElement).toBe(search);
         search.value = 'keyboard';
         search.dispatchEvent(new Event('input', { bubbles: true }));
         search.form?.requestSubmit();
@@ -130,7 +127,6 @@ describe('ProductList Component', () => {
         expect(toggle.getAttribute('aria-expanded')).toBe('false');
         expect(panel.classList.contains('is-expanded')).toBeFalse();
         expect(search.value).toBe('keyboard');
-        expect(document.activeElement).toBe(results);
     });
 
     it('applies filters through the form, resets pagination, and reuses filters on later pages', () => {

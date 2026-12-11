@@ -87,7 +87,7 @@ describe('NewProduct Component', () => {
     it('should initialize with an empty, invalid form', () => {
       expect(component.isEditMode()).toBeFalse();
       expect(component.productForm.invalid).toBeTrue();
-      expect(component.images().length).toBe(0);
+      expect(component.images()).toHaveSize(0);
     });
 
     it('requires choosing a category on create and renders the server options', () => {
@@ -126,7 +126,7 @@ describe('NewProduct Component', () => {
 
         component.onFileSelected(event);
 
-        expect(component.images().length).toBe(1);
+        expect(component.images()).toHaveSize(1);
         expect(component.images()[0].file).toBe(mockFile);
         expect(component.images()[0].url).toBe('blob:mock-url');
         expect(component.imageError()).toBe('');
@@ -142,7 +142,7 @@ describe('NewProduct Component', () => {
         const event = { target: { files: [textFile, largeFile] } } as unknown as Event;
         component.onFileSelected(event);
 
-        expect(component.images().length).toBe(0);
+        expect(component.images()).toHaveSize(0);
         expect(component.imageError()).toContain('Only non-empty PNG/JPG images up to 2MB');
       });
 
@@ -163,7 +163,7 @@ describe('NewProduct Component', () => {
 
         component.onFileSelected(event);
 
-        expect(component.images().length).toBe(5);
+        expect(component.images()).toHaveSize(5);
         expect(component.imageError()).toContain('Only non-empty PNG/JPG images up to 2MB');
       });
 
@@ -171,9 +171,9 @@ describe('NewProduct Component', () => {
         const file = new File(['image'], 'test.png', { type: 'image/png' });
         component.onFileSelected({ target: { files: [file] } } as unknown as Event);
 
-        expect(component.images().length).toBe(1);
+        expect(component.images()).toHaveSize(1);
         component.removeImage(0);
-        expect(component.images().length).toBe(0);
+        expect(component.images()).toHaveSize(0);
       });
     });
 
@@ -265,7 +265,7 @@ describe('NewProduct Component', () => {
         component.removeImage(0);
         component.onFileSelected({ target: { files: [file] } } as unknown as Event);
         component.onSubmit();
-        expect(component.images().length).toBe(1);
+        expect(component.images()).toHaveSize(1);
         expect(mediaServiceSpy.uploadProductImages).toHaveBeenCalledTimes(1);
         expect(productServiceSpy.createProduct).toHaveBeenCalledTimes(1);
         upload.next(mockImagesResponse);
@@ -328,7 +328,7 @@ describe('NewProduct Component', () => {
       });
 
       // Check images populated
-      expect(component.images().length).toBe(1);
+      expect(component.images()).toHaveSize(1);
       expect(component.images()[0].mediaId).toBe('media-1');
       expect(component.images()[0].url).toBe('http://example.com/image.jpg');
       expect(component.images()[0].file).toBeNull(); // Existing images have no File object
