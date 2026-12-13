@@ -1,0 +1,108 @@
+<div class="cart-shell">
+  <header class="cart-page-heading">
+    <h1>Shopping cart</h1>
+    <div class="cart-toolbar">
+      <a matButton="outlined" routerLink="/shop">
+        <mat-icon aria-hidden="true">arrow_back</mat-icon>Continue shopping
+      </a>
+      @if (cart()?.items?.length) {
+        <button matButton="outlined" class="clear-cart" type="button"
+          [disabled]="loading() || saving()" (click)="clear()">
+          <mat-icon aria-hidden="true">delete_outline</mat-icon>Clear cart
+        </button>
+      }
+    </div>
+  </header>
+
+  @if (loadError()) {
+    <div class="notice" role="alert">
+      <p>{{ loadError() }}</p>
+      <button mat-button type="button" (click)="load()">Try again</button>
+    </div>
+  } @else if (loading() && cart() === null) {
+    <output>Loading your cart…</output>
+  } @else if (cart(); as current) {
+    @if (current.items.length === 0) {
+      <div class="panel empty">
+        <p>Your cart is empty.</p>
+        <a matButton="filled" routerLink="/shop">Browse products</a>
+      </div>
+    } @else {
+      @if (actionError()) {
+        <div class="notice" role="alert">
+          <p>{{ actionError() }}</p>
+          <button mat-button type="button" [disabled]="loading() || saving()" (click)="load()">Refresh cart</button>
+        </div>
+      }
+      <div class="cart-layout" [attr.aria-busy]="loading() || saving()">
+        <div>
+          <ul class="items" aria-label="Cart items">
+            @for (line of current.items; track line.productId) {
+              <li class="panel cart-line">
+                @let productName = line.productName ?? 'Deleted product';
+                @let removesLine = line.quantity <= 1 || line.availableQuantity === 0;
+                <input #selection class="item-selection" type="checkbox" [checked]="isSelected(line)"
+                      [disabled]="line.availability !== 'AVAILABLE'"
+                      (change)="setSelected(line, selection.checked)"
+                      [attr.aria-label]="'Select ' + productName + ' for checkout'" />
+                <div class="item-image" aria-hidden="true">
+                  @let imageUrl = itemImages().get(line.productId)?.url | async;
+                  @if (imageUrl && !failedImages().has(imageUrl)) {
+                    <img [src]="imageUrl" alt="" loading="lazy" (error)="hideFailedImage(imageUrl)" />
+                  } @else {
+                    <span>{{ productName }}</span>
+                  }
+                </div>
+                <div class="item-info">
+                  <div class="item-title">{{ productName }}</div>
+                  @switch (line.availability) {
+                    @case ('DELETED') { <p class="unavailable">This product was removed from the catalog.</p> }
+                    @case ('OUT_OF_STOCK') { <p class="unavailable">Out of stock. Quantity in cart: {{ line.quantity }}.</p> }
+                    @case ('INSUFFICIENT_STOCK') {
+                      <p class="unavailable">Only {{ line.availableQuantity }} in stock. Lower the quantity to select this item.</p>
+                    }
+                  }
+                  @if (line.unitPrice !== null) {
+                    <p class="secondary">{{ line.unitPrice | currency:current.currency }} each</p>
+                  }
+                  <optgroup class="quantity-stepper" [attr.aria-label]="'Quantity for ' + productName">
+                    <button type="button" [disabled]="loading() || saving()"
+                      [attr.aria-label]="(removesLine ? 'Remove ' : 'Decrease quantity for ') + productName"
+                      (click)="decreaseQuantity(line)">
+                      <mat-icon aria-hidden="true">{{ removesLine ? 'delete_outline' : 'remove' }}</mat-icon>
+                    </button>
+                    <span class="quantity-value" aria-live="polite">{{ line.quantity }}</span>
+                    <button type="button" [disabled]="loading() || saving() || line.quantity >= line.availableQuantity"
+                      [attr.aria-label]="'Increase quantity for ' + productName" (click)="increaseQuantity(line)">
+                      <mat-icon aria-hidden="true">add</mat-icon>
+                    </button>
+                  </optgroup>
+                </div>
+                <div class="line-totals">
+                  @if (line.availability === 'AVAILABLE') {
+                    <strong class="line-total">{{ line.quantityTotalPrice | currency:current.currency }}</strong>
+                  }
+                  @if (!removesLine) {
+                    <button matButton="outlined" type="button" [disabled]="loading() || saving()" (click)="remove(line)"
+                      [attr.aria-label]="'Remove ' + productName">Remove</button>
+                  }
+                </div>
+              </li>
+            }
+          </ul>
+        </div>
+        <aside class="panel summary cart-summary" aria-labelledby="summary-heading">
+          <h2 id="summary-heading">Order Summary</h2>
+          <div class="summary-row"><span>Cart total</span><span>{{ current.total | currency:current.currency }}</span></div>
+          <div class="summary-row selected-total" aria-live="polite">
+            <span>Selected total</span><strong>{{ total() | currency:current.currency }}</strong>
+          </div>
+          <a matButton="filled" class="checkout-action" [class.has-selection]="selectedIds().length > 0"
+            routerLink="/shop/checkout"
+            [queryParams]="{ item: selectedIds() }"
+            [disabled]="selectedIds().length === 0 || loading() || saving()">Review checkout</a>
+        </aside>
+      </div>
+    }
+  }
+</div>

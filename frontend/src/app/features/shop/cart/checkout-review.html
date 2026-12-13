@@ -1,0 +1,45 @@
+<div class="cart-shell">
+  <header class="cart-page-heading">
+    <h1>Checkout review</h1>
+    <div class="cart-toolbar">
+      <a matButton="outlined" routerLink="/shop/cart" [queryParams]="{ item: returnItems() }">
+        <mat-icon aria-hidden="true">arrow_back</mat-icon>Back to cart
+      </a>
+    </div>
+  </header>
+  @if (loading()) {
+    <output>Checking current prices and stock…</output>
+  } @else if (error()) {
+    <div class="notice" role="alert">
+      <p>{{ error() }}</p>
+      <button mat-button type="button" (click)="load()">Try again</button>
+    </div>
+  } @else if (cart(); as current) {
+    @if (hasUnavailableSelection()) {
+      <p class="notice" role="alert">Some selected items are no longer available. Review your cart to update your selection.</p>
+    }
+    @if (items().length === 0) {
+      <p class="panel empty">There are no available items selected for checkout.</p>
+    } @else {
+      <div class="cart-layout">
+        <ul class="items" aria-label="Selected items">
+          @for (line of items(); track line.productId) {
+            <li class="panel review-line">
+              <div class="item-info">
+                <strong>{{ line.productName }}</strong>
+                <p class="secondary">{{ line.quantity }} × {{ line.unitPrice | currency:current.currency }}</p>
+              </div>
+              <strong class="line-total">{{ line.quantityTotalPrice | currency:current.currency }}</strong>
+            </li>
+          }
+        </ul>
+        <aside class="panel summary cart-summary">
+          <h2>Summary</h2>
+          <div class="summary-row selected-total">
+            <span>Selected total</span><strong>{{ total() | currency:current.currency }}</strong>
+          </div>
+        </aside>
+      </div>
+    }
+  }
+</div>

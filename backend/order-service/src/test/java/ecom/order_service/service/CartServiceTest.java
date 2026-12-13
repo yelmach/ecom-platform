@@ -1,0 +1,123 @@
+package ecom.order_service.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+
+import org.bson.types.ObjectId;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+
+import ecom.order_service.service.CartProductClient.ProductDetails;
+import ecom.order_service.exception.CartException;
+import ecom.order_service.helpers.CartHelper;
+import ecom.order_service.model.Cart;
+import ecom.order_service.model.CartItem;
+import ecom.order_service.dto.response.CartResponse;
+import ecom.order_service.dto.response.CartResponse.Availability;
+import ecom.order_service.repository.CartRepository;
+
+class CartServiceTest {
+
+    private static final String BUYER = "buyer-1";
+    private final CartRepository store = mock(CartRepository.class);
+    private final CartProductClient products = mock(CartProductClient.class);
+    private final CartService service = new CartService(store, new CartHelper(store, products));
+
+    @Test
+    void emptyCartDoesNotFetchProductsAndClearIsScopedToBuyer() {
+        assertThat(service.getCart(BUYER).items()).isEmpty();
+        assertThat(service.getCart("buyer-2").total()).isEqualByComparingTo("0.00");
+        service.clearCart(BUYER);
+        verify(store).clearCart(eq(BUYER), any(Instant.class));
+        verifyNoInteractions(products);
+    }
+
+    @Test
+    void readsLivePricesAndExcludesUnavailableItemsFromTheTotal() {
+        when(store.find(BUYER)).thenReturn(cart(new CartItem("keyboard", 2), new CartItem("mouse", 2),
+                new CartItem("headset", 1), new CartItem("monitor", 1), new CartItem("cable", 3)));
+        when(products.find("keyboard")).thenReturn(Optional.of(
+                new ProductDetails("Keyboard", new BigDecimal("10.01"), 10, List.of("front", "back"))));
+        when(products.find("mouse")).thenReturn(product("Mouse", "30", 1));
+        when(products.find("headset")).thenReturn(product("Headset", "30", 0));
+        when(products.find("monitor")).thenReturn(Optional.empty());
+        when(products.find("cable")).thenReturn(product("Cable", "0.10", 9));
+
+        var response = service.getCart(BUYER);
+
+        assertThat(response.items()).extracting(CartResponse.Item::availability).containsExactly(
+                Availability.AVAILABLE, Availability.INSUFFICIENT_STOCK,
+                Availability.OUT_OF_STOCK, Availability.DELETED, Availability.AVAILABLE);
+        assertThat(response.items().getFirst().quantityTotalPrice()).isEqualByComparingTo("20.02");
+        assertThat(response.items().getFirst().mediaIds()).containsExactly("front", "back");
+        assertThat(response.total()).isEqualByComparingTo("20.32");
+        assertThat(response.currency()).isEqualTo("MAD");
+        assertThat(service.getCart("another-buyer").items()).isEmpty();
+    }
+
+    @Test
+    void repeatedAddIncreasesQuantityAndRetriesAfterConcurrentChange() {
+        Cart original = cart(new CartItem("keyboard", 1));
+        Cart concurrent = cart(new CartItem("keyboard", 2));
+        when(store.find(BUYER)).thenReturn(original, concurrent);
+        when(products.find("keyboard")).thenReturn(product("Keyboard", "10", 5));
+        when(store.replaceItems(eq(concurrent), eq(List.of(new CartItem("keyboard", 3))), any(Instant.class)))
+                .thenReturn(true);
+
+        service.updateCart(BUYER, "keyboard", 1);
+
+        verify(store).replaceItems(eq(original), eq(List.of(new CartItem("keyboard", 2))), any(Instant.class));
+        verify(store).replaceItems(eq(concurrent), eq(List.of(new CartItem("keyboard", 3))), any(Instant.class));
+    }
+
+    @Test
+    void stockConflictReportsAvailableQuantityAndLowerQuantityCanBeSaved() {
+        Cart cart = cart(new CartItem("keyboard", 4));
+        when(store.find(BUYER)).thenReturn(cart);
+        when(products.find("keyboard")).thenReturn(product("Keyboard", "10", 2));
+        when(store.replaceItems(eq(cart), eq(List.of(new CartItem("keyboard", 2))), any(Instant.class)))
+                .thenReturn(true);
+
+        assertThatExceptionOfType(CartException.class).isThrownBy(() -> service.updateCart(BUYER, "keyboard", 1))
+                .satisfies(error -> {
+                    assertThat(error.status()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(error.details()).containsEntry("availableQuantity", 2);
+                });
+        assertThatExceptionOfType(CartException.class)
+                .isThrownBy(() -> service.setQuantity(BUYER, "keyboard", 3));
+        service.setQuantity(BUYER, "keyboard", 2);
+
+        verify(store).replaceItems(eq(cart), eq(List.of(new CartItem("keyboard", 2))), any(Instant.class));
+    }
+
+    @Test
+    void removingDeletedProductDoesNotRequireCatalogAvailability() {
+        Cart cart = cart(new CartItem("deleted", 1));
+        when(store.find(BUYER)).thenReturn(cart);
+        when(store.replaceItems(eq(cart), eq(List.of()), any(Instant.class))).thenReturn(true);
+
+        service.remove(BUYER, "deleted");
+
+        verify(store).replaceItems(eq(cart), eq(List.of()), any(Instant.class));
+        verifyNoInteractions(products);
+    }
+
+    private Cart cart(CartItem... items) {
+        return new Cart(new ObjectId(), BUYER, List.of(items), Instant.EPOCH, Instant.EPOCH);
+    }
+
+    private Optional<ProductDetails> product(String name, String price, int stock) {
+        return Optional.of(new ProductDetails(name, new BigDecimal(price), stock, List.of()));
+    }
+}
