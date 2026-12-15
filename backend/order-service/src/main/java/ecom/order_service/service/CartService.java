@@ -36,7 +36,7 @@ public class CartService {
                 .filter(item -> item.availability() == Availability.AVAILABLE)
                 .map(Item::quantityTotalPrice)
                 .reduce(ZERO_MAD, BigDecimal::add);
-        return new CartResponse(cartItems, total, "MAD");
+        return new CartResponse(cartItems, total);
     }
 
     public void addToCart(String buyerId, AddCartItemRequest request) {

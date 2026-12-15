@@ -6,7 +6,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { catchError, finalize, map, Observable, of } from 'rxjs';
 import {CartService, cartErrorMessage, selectedTotal } from '../../../core/services/cart.service';
 import { MediaService } from '../../../core/services/media.service';
-import { CartImageRequest, CartItem, CartSnapshot } from '../../../core/models/cart';
+import { CartImageRequest, CartItem, CartResponse } from '../../../core/models/cart';
 
 @Component({
   selector: 'app-cart-page',
@@ -20,9 +20,9 @@ export class CartPage implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly excluded = signal<ReadonlySet<string>>(new Set());
 
-  readonly cart = signal<CartSnapshot | null>(null);
+  readonly cart = signal<CartResponse | null>(null);
   readonly failedImages = signal<ReadonlySet<string>>(new Set());
-  readonly itemImages = linkedSignal<CartSnapshot | null, Map<string, CartImageRequest>>({
+  readonly itemImages = linkedSignal<CartResponse | null, Map<string, CartImageRequest>>({
     source: this.cart,
     computation: (cart, previous) => {
       const images = new Map<string, CartImageRequest>();
@@ -124,7 +124,7 @@ export class CartPage implements OnInit {
     });
   }
 
-  private show(cart: CartSnapshot): void {
+  private show(cart: CartResponse): void {
     if (this.cart() === null && this.route.snapshot.queryParamMap.has('item')) {
       const wanted = new Set(this.route.snapshot.queryParamMap.getAll('item'));
       this.excluded.set(new Set(cart.items.filter((line) => !wanted.has(line.productId))

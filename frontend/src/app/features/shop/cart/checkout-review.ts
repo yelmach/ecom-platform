@@ -6,7 +6,7 @@ import { MatIcon } from '@angular/material/icon';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 import { CartService, cartErrorMessage, selectedTotal } from '../../../core/services/cart.service';
-import { CartSnapshot } from '../../../core/models/cart';
+import { CartResponse } from '../../../core/models/cart';
 
 @Component({
   selector: 'app-checkout-review',
@@ -21,7 +21,7 @@ export class CheckoutReview implements OnInit {
     initialValue: this.route.snapshot.queryParamMap,
   });
 
-  readonly cart = signal<CartSnapshot | null>(null);
+  readonly cart = signal<CartResponse | null>(null);
   readonly loading = signal(true);
   readonly error = signal('');
   readonly requested = computed(() => new Set(this.params().getAll('item')));

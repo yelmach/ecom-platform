@@ -63,7 +63,7 @@
                     }
                   }
                   @if (line.unitPrice !== null) {
-                    <p class="secondary">{{ line.unitPrice | currency:current.currency }} each</p>
+                    <p class="secondary">{{ line.unitPrice | currency:'MAD':'code' }} each</p>
                   }
                   <optgroup class="quantity-stepper" [attr.aria-label]="'Quantity for ' + productName">
                     <button type="button" [disabled]="loading() || saving()"
@@ -80,7 +80,7 @@
                 </div>
                 <div class="line-totals">
                   @if (line.availability === 'AVAILABLE') {
-                    <strong class="line-total">{{ line.quantityTotalPrice | currency:current.currency }}</strong>
+                    <strong class="line-total">{{ line.quantityTotalPrice | currency:'MAD':'code' }}</strong>
                   }
                   @if (!removesLine) {
                     <button matButton="outlined" type="button" [disabled]="loading() || saving()" (click)="remove(line)"
@@ -93,9 +93,9 @@
         </div>
         <aside class="panel summary cart-summary" aria-labelledby="summary-heading">
           <h2 id="summary-heading">Order Summary</h2>
-          <div class="summary-row"><span>Cart total</span><span>{{ current.total | currency:current.currency }}</span></div>
+          <div class="summary-row"><span>Cart total</span><span>{{ current.total | currency:'MAD':'code' }}</span></div>
           <div class="summary-row selected-total" aria-live="polite">
-            <span>Selected total</span><strong>{{ total() | currency:current.currency }}</strong>
+            <span>Selected total</span><strong>{{ total() | currency:'MAD':'code' }}</strong>
           </div>
           <a matButton="filled" class="checkout-action" [class.has-selection]="selectedIds().length > 0"
             routerLink="/shop/checkout"

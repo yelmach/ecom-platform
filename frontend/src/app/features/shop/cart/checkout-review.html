@@ -14,7 +14,7 @@
       <p>{{ error() }}</p>
       <button mat-button type="button" (click)="load()">Try again</button>
     </div>
-  } @else if (cart(); as current) {
+  } @else if (cart()) {
     @if (hasUnavailableSelection()) {
       <p class="notice" role="alert">Some selected items are no longer available. Review your cart to update your selection.</p>
     }
@@ -27,16 +27,16 @@
             <li class="panel review-line">
               <div class="item-info">
                 <strong>{{ line.productName }}</strong>
-                <p class="secondary">{{ line.quantity }} × {{ line.unitPrice | currency:current.currency }}</p>
+                <p class="secondary">{{ line.quantity }} × {{ line.unitPrice | currency:'MAD':'code' }}</p>
               </div>
-              <strong class="line-total">{{ line.quantityTotalPrice | currency:current.currency }}</strong>
+              <strong class="line-total">{{ line.quantityTotalPrice | currency:'MAD':'code' }}</strong>
             </li>
           }
         </ul>
         <aside class="panel summary cart-summary">
           <h2>Summary</h2>
           <div class="summary-row selected-total">
-            <span>Selected total</span><strong>{{ total() | currency:current.currency }}</strong>
+            <span>Selected total</span><strong>{{ total() | currency:'MAD':'code' }}</strong>
           </div>
         </aside>
       </div>

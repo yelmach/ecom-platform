@@ -60,7 +60,7 @@ class CartControllerTest {
     @Test
     void rejectsUnsupportedContentType() throws Exception {
         mvc.perform(post("/cart/items").header(USER_ID, BUYER).header(ROLE, "CLIENT")
-                        .contentType(MediaType.TEXT_PLAIN).content("item-1"))
+                .contentType(MediaType.TEXT_PLAIN).content("item-1"))
                 .andExpect(status().isUnsupportedMediaType())
                 .andExpect(jsonPath("$.code").value(415));
         verifyNoInteractions(service);
@@ -68,18 +68,19 @@ class CartControllerTest {
 
     @Test
     void usesOnlyTheGatewayIdentityAndRoutesAllMutations() throws Exception {
-        when(service.getCart(BUYER)).thenReturn(new CartResponse(List.of(), BigDecimal.ZERO, "USD"));
-        mvc.perform(get("/cart").queryParam("buyerId", "another-buyer").header(USER_ID, BUYER).header(ROLE, "CLIENT"))
+        when(service.getCart(BUYER)).thenReturn(new CartResponse(List.of(), BigDecimal.ZERO));
+        mvc.perform(get("/cart").queryParam("buyerId", "another-buyer").header(USER_ID, BUYER).header(ROLE,
+                "CLIENT"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.items").isEmpty());
         mvc.perform(post("/cart/items").header(USER_ID, BUYER).header(ROLE, "CLIENT")
-                        .contentType(MediaType.APPLICATION_JSON).content("""
-                                {"productId":"item-1","quantity":2}
-                                """))
+                .contentType(MediaType.APPLICATION_JSON).content("""
+                        {"productId":"item-1","quantity":2}
+                        """))
                 .andExpect(status().isNoContent());
         mvc.perform(patch("/cart/items/item-1").header(USER_ID, BUYER).header(ROLE, "CLIENT")
-                        .contentType(MediaType.APPLICATION_JSON).content("""
-                                {"quantity":1}
-                                """))
+                .contentType(MediaType.APPLICATION_JSON).content("""
+                        {"quantity":1}
+                        """))
                 .andExpect(status().isNoContent());
         mvc.perform(delete("/cart/items/item-1").header(USER_ID, BUYER).header(ROLE, "CLIENT"))
                 .andExpect(status().isNoContent());
@@ -97,7 +98,8 @@ class CartControllerTest {
     void rejectsNonPositiveFractionalAndOverflowingQuantities() throws Exception {
         for (String value : List.of("0", "-1", "1.5", "2147483648", "null")) {
             mvc.perform(patch("/cart/items/item-1").header(USER_ID, BUYER).header(ROLE, "CLIENT")
-                            .contentType(MediaType.APPLICATION_JSON).content("{\"quantity\":" + value + "}"))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"quantity\":" + value + "}"))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.details.quantity").isString());
         }

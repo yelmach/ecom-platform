@@ -16,8 +16,7 @@ export interface CartItem {
     availability: 'AVAILABLE' | 'DELETED' | 'OUT_OF_STOCK' | 'INSUFFICIENT_STOCK';
 }
 
-export interface CartSnapshot {
+export interface CartResponse {
     items: CartItem[];
     total: number;
-    currency: 'MAD';
 }

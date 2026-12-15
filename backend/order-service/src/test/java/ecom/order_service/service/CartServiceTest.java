@@ -63,7 +63,6 @@ class CartServiceTest {
         assertThat(response.items().getFirst().quantityTotalPrice()).isEqualByComparingTo("20.02");
         assertThat(response.items().getFirst().mediaIds()).containsExactly("front", "back");
         assertThat(response.total()).isEqualByComparingTo("20.32");
-        assertThat(response.currency()).isEqualTo("MAD");
         assertThat(service.getCart("another-buyer").items()).isEmpty();
     }
 
@@ -90,8 +89,10 @@ class CartServiceTest {
         when(store.replaceItems(eq(cart), eq(List.of(new CartItem("keyboard", 2))), any(Instant.class)))
                 .thenReturn(true);
 
+        var request = new AddCartItemRequest("keyboard", BigDecimal.ONE);
+
         assertThatExceptionOfType(CartException.class)
-                .isThrownBy(() -> service.addToCart(BUYER, new AddCartItemRequest("keyboard", BigDecimal.ONE)))
+                .isThrownBy(() -> service.addToCart(BUYER, request))
                 .satisfies(error -> {
                     assertThat(error.status()).isEqualTo(HttpStatus.CONFLICT);
                     assertThat(error.details()).containsEntry("availableQuantity", 2);

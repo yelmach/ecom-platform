@@ -4,7 +4,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { of, Subject, throwError } from 'rxjs';
 
-import { CartItem, CartSnapshot } from '../../../core/models/cart';
+import { CartItem, CartResponse } from '../../../core/models/cart';
 import { CartService } from '../../../core/services/cart.service';
 import { CartPage } from './cart-page';
 import { CheckoutReview } from './checkout-review';
@@ -22,8 +22,8 @@ describe('Shopping cart', () => {
     productId: 'missing', productName: null, quantity: 1, availableQuantity: 0,
     unitPrice: null, quantityTotalPrice: null, availability: 'DELETED',
   };
-  const fullCart: CartSnapshot = { items: [keyboard, mouse, missing], total: 26.33, currency: 'MAD' };
-  const emptyCart: CartSnapshot = { items: [], total: 0, currency: 'MAD' };
+  const fullCart: CartResponse = { items: [keyboard, mouse, missing], total: 26.33 };
+  const emptyCart: CartResponse = { items: [], total: 0 };
   let api: jasmine.SpyObj<CartService>;
   let params: ReturnType<typeof convertToParamMap>;
 
@@ -89,6 +89,7 @@ describe('Shopping cart', () => {
     expect(page.total()).toBe(26.33);
     expect(fixture.nativeElement.textContent).toContain('removed from the catalog');
     const view: HTMLElement = fixture.nativeElement;
+    expect(view.querySelector('.line-total')?.textContent?.replace(/\s/g, '')).toBe('MAD25.10');
     const selection = view.querySelector<HTMLInputElement>('input[type=checkbox]');
     selection!.click();
     fixture.detectChanges();
@@ -120,7 +121,7 @@ describe('Shopping cart', () => {
 
   it('keeps the summary and selection controls steady while a quantity change is saved', () => {
     const save = new Subject<void>();
-    const refreshedCart = new Subject<CartSnapshot>();
+    const refreshedCart = new Subject<CartResponse>();
     const fixture = openCart();
     const view: HTMLElement = fixture.nativeElement;
     const clear = view.querySelector<HTMLButtonElement>('.clear-cart')!;

@@ -1,14 +1,14 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
-import { CartItem, CartSnapshot } from '../models/cart';
+import { CartItem, CartResponse } from '../models/cart';
 
 @Injectable({ providedIn: 'root' })
 export class CartService {
   private readonly http = inject(HttpClient);
 
-  getCart(): Observable<CartSnapshot> {
-    return this.http.get<CartSnapshot>('/cart');
+  getCart(): Observable<CartResponse> {
+    return this.http.get<CartResponse>('/cart');
   }
 
   updateCart(productId: string, quantity: number): Observable<void> {
