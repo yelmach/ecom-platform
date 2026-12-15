@@ -12,6 +12,7 @@ import java.util.function.UnaryOperator;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
+import ecom.order_service.dto.response.ProductDetails;
 import ecom.order_service.dto.response.CartResponse.Availability;
 import ecom.order_service.dto.response.CartResponse.Item;
 import ecom.order_service.exception.CartException;
@@ -19,7 +20,6 @@ import ecom.order_service.model.Cart;
 import ecom.order_service.model.CartItem;
 import ecom.order_service.repository.CartRepository;
 import ecom.order_service.service.CartProductClient;
-import ecom.order_service.service.CartProductClient.ProductDetails;
 import lombok.RequiredArgsConstructor;
 
 @Component
@@ -47,7 +47,8 @@ public class CartHelper {
     public Item describe(CartItem item) {
         Optional<ProductDetails> current = products.find(item.getProductId());
         if (current.isEmpty()) {
-            return new Item(item.getProductId(), null, List.of(), item.getQuantity(), 0, null, null, Availability.DELETED);
+            return new Item(item.getProductId(), null, List.of(), item.getQuantity(), 0, null, null,
+                    Availability.DELETED);
         }
 
         ProductDetails product = current.get();
@@ -60,7 +61,8 @@ public class CartHelper {
             availability = Availability.INSUFFICIENT_STOCK;
         }
         BigDecimal quantityTotalPrice = price.multiply(BigDecimal.valueOf(item.getQuantity()));
-        return new Item(item.getProductId(), product.name(), product.mediaIds(), item.getQuantity(), availableQuantity, price,
+        return new Item(item.getProductId(), product.name(), product.mediaIds(), item.getQuantity(), availableQuantity,
+                price,
                 quantityTotalPrice, availability);
     }
 

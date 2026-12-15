@@ -19,12 +19,12 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 
 import ecom.order_service.dto.request.AddCartItemRequest;
-import ecom.order_service.service.CartProductClient.ProductDetails;
 import ecom.order_service.exception.CartException;
 import ecom.order_service.helpers.CartHelper;
 import ecom.order_service.model.Cart;
 import ecom.order_service.model.CartItem;
 import ecom.order_service.dto.response.CartResponse;
+import ecom.order_service.dto.response.ProductDetails;
 import ecom.order_service.dto.response.CartResponse.Availability;
 import ecom.order_service.repository.CartRepository;
 

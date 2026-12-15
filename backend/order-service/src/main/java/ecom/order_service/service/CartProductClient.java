@@ -1,7 +1,5 @@
 package ecom.order_service.service;
 
-import java.math.BigDecimal;
-import java.util.List;
 import java.util.Optional;
 
 import org.springframework.http.HttpStatus;
@@ -10,6 +8,7 @@ import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
+import ecom.order_service.dto.response.ProductDetails;
 import ecom.order_service.exception.CartException;
 import lombok.RequiredArgsConstructor;
 
@@ -37,12 +36,7 @@ public class CartProductClient {
     }
 
     private CartException serviceUnavailable() {
-        return new CartException(HttpStatus.SERVICE_UNAVAILABLE, "The product service is temporarily unavailable. Try again.");
-    }
-
-    public record ProductDetails(String name, BigDecimal price, Integer quantity, List<String> mediaIds) {
-        public int availableQuantity() {
-            return quantity == null ? 0 : Math.max(0, quantity);
-        }
+        return new CartException(HttpStatus.SERVICE_UNAVAILABLE,
+                "The product service is temporarily unavailable. Try again.");
     }
 }

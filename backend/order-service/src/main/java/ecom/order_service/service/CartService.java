@@ -7,9 +7,9 @@ import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
-import ecom.order_service.service.CartProductClient.ProductDetails;
 import ecom.order_service.dto.request.AddCartItemRequest;
 import ecom.order_service.dto.response.CartResponse;
+import ecom.order_service.dto.response.ProductDetails;
 import ecom.order_service.dto.response.CartResponse.Availability;
 import ecom.order_service.dto.response.CartResponse.Item;
 import ecom.order_service.exception.CartException;
