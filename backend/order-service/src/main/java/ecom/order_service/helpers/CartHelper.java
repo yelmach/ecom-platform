@@ -6,7 +6,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.function.UnaryOperator;
 
 import org.springframework.http.HttpStatus;
@@ -44,14 +43,24 @@ public class CartHelper {
         return desired;
     }
 
-    public Item describe(CartItem item) {
-        Optional<ProductDetails> current = products.find(item.getProductId());
-        if (current.isEmpty()) {
+    public List<Item> buildCartLines(List<CartItem> items) {
+        if (items.isEmpty()) {
+            return List.of();
+        }
+
+        List<String> productIds = items.stream().map(CartItem::getProductId).distinct().toList();
+        Map<String, ProductDetails> productsById = products.findAll(productIds);
+        return items.stream()
+                .map(item -> buildCartLine(item, productsById.get(item.getProductId())))
+                .toList();
+    }
+
+    private Item buildCartLine(CartItem item, ProductDetails product) {
+        if (product == null) {
             return new Item(item.getProductId(), null, List.of(), item.getQuantity(), 0, null, null,
                     Availability.DELETED);
         }
 
-        ProductDetails product = current.get();
         int availableQuantity = product.availableQuantity();
         BigDecimal price = product.price().setScale(2, RoundingMode.HALF_UP);
         Availability availability = Availability.AVAILABLE;

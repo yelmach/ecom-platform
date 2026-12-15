@@ -7,11 +7,13 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.bson.types.ObjectId;
@@ -48,15 +50,17 @@ class CartServiceTest {
     void readsLivePricesAndExcludesUnavailableItemsFromTheTotal() {
         when(store.find(BUYER)).thenReturn(cart(new CartItem("keyboard", 2), new CartItem("mouse", 2),
                 new CartItem("headset", 1), new CartItem("monitor", 1), new CartItem("cable", 3)));
-        when(products.find("keyboard")).thenReturn(Optional.of(
-                new ProductDetails("Keyboard", new BigDecimal("10.01"), 10, List.of("front", "back"))));
-        when(products.find("mouse")).thenReturn(product("Mouse", "30", 1));
-        when(products.find("headset")).thenReturn(product("Headset", "30", 0));
-        when(products.find("monitor")).thenReturn(Optional.empty());
-        when(products.find("cable")).thenReturn(product("Cable", "0.10", 9));
+        var productIds = List.of("keyboard", "mouse", "headset", "monitor", "cable");
+        when(products.findAll(productIds)).thenReturn(Map.of(
+                "cable", new ProductDetails("cable", "Cable", new BigDecimal("0.10"), 9, List.of()),
+                "mouse", new ProductDetails("mouse", "Mouse", new BigDecimal("30"), 1, List.of()),
+                "keyboard", new ProductDetails("keyboard", "Keyboard", new BigDecimal("10.01"), 10,
+                        List.of("front", "back")),
+                "headset", new ProductDetails("headset", "Headset", new BigDecimal("30"), 0, List.of())));
 
         var response = service.getCart(BUYER);
 
+        assertThat(response.items()).extracting(CartResponse.Item::productId).containsExactlyElementsOf(productIds);
         assertThat(response.items()).extracting(CartResponse.Item::availability).containsExactly(
                 Availability.AVAILABLE, Availability.INSUFFICIENT_STOCK,
                 Availability.OUT_OF_STOCK, Availability.DELETED, Availability.AVAILABLE);
@@ -64,6 +68,8 @@ class CartServiceTest {
         assertThat(response.items().getFirst().mediaIds()).containsExactly("front", "back");
         assertThat(response.total()).isEqualByComparingTo("20.32");
         assertThat(service.getCart("another-buyer").items()).isEmpty();
+        verify(products).findAll(productIds);
+        verifyNoMoreInteractions(products);
     }
 
     @Test
@@ -71,7 +77,7 @@ class CartServiceTest {
         Cart original = cart(new CartItem("keyboard", 1));
         Cart concurrent = cart(new CartItem("keyboard", 2));
         when(store.find(BUYER)).thenReturn(original, concurrent);
-        when(products.find("keyboard")).thenReturn(product("Keyboard", "10", 5));
+        when(products.find("keyboard")).thenReturn(product("keyboard", "Keyboard", "10", 5));
         when(store.replaceItems(eq(concurrent), eq(List.of(new CartItem("keyboard", 3))), any(Instant.class)))
                 .thenReturn(true);
 
@@ -85,7 +91,7 @@ class CartServiceTest {
     void stockConflictReportsAvailableQuantityAndLowerQuantityCanBeSaved() {
         Cart cart = cart(new CartItem("keyboard", 4));
         when(store.find(BUYER)).thenReturn(cart);
-        when(products.find("keyboard")).thenReturn(product("Keyboard", "10", 2));
+        when(products.find("keyboard")).thenReturn(product("keyboard", "Keyboard", "10", 2));
         when(store.replaceItems(eq(cart), eq(List.of(new CartItem("keyboard", 2))), any(Instant.class)))
                 .thenReturn(true);
 
@@ -116,11 +122,29 @@ class CartServiceTest {
         verifyNoInteractions(products);
     }
 
+    @Test
+    void readsOnlyRemainingItemsAfterRemoval() {
+        var keyboard = new CartItem("keyboard", 1);
+        var original = cart(new CartItem("mouse", 1), keyboard);
+        var remaining = List.of(keyboard);
+        when(store.find(BUYER)).thenReturn(original, cart(keyboard));
+        when(store.replaceItems(eq(original), eq(remaining), any(Instant.class))).thenReturn(true);
+        when(products.findAll(List.of("keyboard"))).thenReturn(Map.of(
+                "keyboard", new ProductDetails("keyboard", "Keyboard", BigDecimal.TEN, 5, List.of())));
+
+        service.remove(BUYER, "mouse");
+
+        assertThat(service.getCart(BUYER).items()).extracting(CartResponse.Item::productId)
+                .containsExactly("keyboard");
+        verify(products).findAll(List.of("keyboard"));
+        verifyNoMoreInteractions(products);
+    }
+
     private Cart cart(CartItem... items) {
         return new Cart(new ObjectId(), BUYER, List.of(items), Instant.EPOCH, Instant.EPOCH);
     }
 
-    private Optional<ProductDetails> product(String name, String price, int stock) {
-        return Optional.of(new ProductDetails(name, new BigDecimal(price), stock, List.of()));
+    private Optional<ProductDetails> product(String id, String name, String price, int stock) {
+        return Optional.of(new ProductDetails(id, name, new BigDecimal(price), stock, List.of()));
     }
 }

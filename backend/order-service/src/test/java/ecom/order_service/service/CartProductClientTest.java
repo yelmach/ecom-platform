@@ -2,10 +2,13 @@ package ecom.order_service.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
+
+import java.util.List;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,11 +48,12 @@ class CartProductClientTest {
     void readsCurrentProductDetailsAndImageOrder() {
         server.expect(requestTo(PRODUCT_URL)).andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess("""
-                        {"name":"Keyboard","price":125.50,"quantity":4,"mediaIds":["front","back"]}
+                        {"id":"item-1","name":"Keyboard","price":125.50,"quantity":4,"mediaIds":["front","back"]}
                         """, MediaType.APPLICATION_JSON));
 
         var product = client.find(PRODUCT_ID).orElseThrow();
 
+        assertThat(product.id()).isEqualTo(PRODUCT_ID);
         assertThat(product.name()).isEqualTo("Keyboard");
         assertThat(product.price()).isEqualByComparingTo("125.50");
         assertThat(product.availableQuantity()).isEqualTo(4);
@@ -64,6 +68,46 @@ class CartProductClientTest {
     }
 
     @Test
+    void requestsAllCartProductsAtOnceAndUsesTheIdsReturnedByProductService() {
+        server.expect(requestTo(PRODUCT_SERVICE + "/internal/products/lookup"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(content().json("""
+                        {"productIds":["507F1F77BCF86CD799439011","deleted","mouse"]}
+                        """))
+                .andRespond(withSuccess(
+                        """
+                                [
+                                  {"id":"mouse","name":"Mouse","price":10.25,"quantity":3,"mediaIds":[]},
+                                  {"id":"507f1f77bcf86cd799439011","name":"Keyboard","price":125.50,"quantity":4,"mediaIds":["front"]}
+                                ]
+                                """,
+                        MediaType.APPLICATION_JSON));
+
+        var products = client.findAll(List.of("507F1F77BCF86CD799439011", "deleted", "mouse"));
+
+        assertThat(products).containsOnlyKeys("mouse", "507f1f77bcf86cd799439011");
+        assertThat(products.get("507f1f77bcf86cd799439011").mediaIds()).containsExactly("front");
+    }
+
+    @Test
+    void acceptsAnEmptyProductListWhenNothingMatches() {
+        server.expect(requestTo(PRODUCT_SERVICE + "/internal/products/lookup"))
+                .andRespond(withSuccess("[]", MediaType.APPLICATION_JSON));
+
+        assertThat(client.findAll(List.of("deleted"))).isEmpty();
+    }
+
+    @Test
+    void reportsFailedProductLookupAsServiceUnavailable() {
+        server.expect(requestTo(PRODUCT_SERVICE + "/internal/products/lookup"))
+                .andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR));
+        var productIds = List.of(PRODUCT_ID);
+
+        assertThatExceptionOfType(CartException.class).isThrownBy(() -> client.findAll(productIds))
+                .satisfies(error -> assertThat(error.status()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE));
+    }
+
+    @Test
     void reportsAnUpstreamFailureAsServiceUnavailable() {
         server.expect(requestTo(PRODUCT_URL)).andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR));
 
@@ -72,7 +116,7 @@ class CartProductClientTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "{\"price\":125.50}", "{\"name\":\"Keyboard\"}"})
+    @ValueSource(strings = { "", "{\"price\":125.50}", "{\"name\":\"Keyboard\"}" })
     void reportsIncompleteProductDetailsAsServiceUnavailable(String body) {
         server.expect(requestTo(PRODUCT_URL)).andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
 

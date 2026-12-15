@@ -73,8 +73,8 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ConstraintViolationException.class)
     public ResponseEntity<ErrorResponse> handleConstraintViolation(ConstraintViolationException ex) {
         Map<String, String> details = new LinkedHashMap<>();
-        ex.getConstraintViolations().forEach(violation ->
-                details.putIfAbsent(violation.getPropertyPath().toString(), violation.getMessage()));
+        ex.getConstraintViolations().forEach(
+                violation -> details.putIfAbsent(violation.getPropertyPath().toString(), violation.getMessage()));
         return buildResponse(HttpStatus.BAD_REQUEST, "Validation failed", details);
     }
 

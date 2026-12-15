@@ -31,7 +31,7 @@ public class CartService {
     public CartResponse getCart(String buyerId) {
         Cart cart = cartRepository.find(buyerId);
         List<CartItem> items = cart == null ? List.of() : cart.getItems();
-        List<Item> cartItems = items.stream().map(cartHelper::describe).toList();
+        List<Item> cartItems = cartHelper.buildCartLines(items);
         BigDecimal total = cartItems.stream()
                 .filter(item -> item.availability() == Availability.AVAILABLE)
                 .map(Item::quantityTotalPrice)
