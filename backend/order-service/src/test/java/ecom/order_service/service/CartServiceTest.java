@@ -29,13 +29,14 @@ import ecom.order_service.dto.response.CartResponse;
 import ecom.order_service.dto.response.ProductDetails;
 import ecom.order_service.dto.response.CartResponse.Availability;
 import ecom.order_service.repository.CartRepository;
+import ecom.order_service.repository.CartRepository.AddResult;
 
 class CartServiceTest {
 
     private static final String BUYER = "buyer-1";
     private final CartRepository store = mock(CartRepository.class);
     private final CartProductClient products = mock(CartProductClient.class);
-    private final CartService service = new CartService(store, new CartHelper(store, products));
+    private final CartService service = new CartService(store, new CartHelper(products));
 
     @Test
     void emptyCartDoesNotFetchProductsAndClearIsScopedToBuyer() {
@@ -73,30 +74,26 @@ class CartServiceTest {
     }
 
     @Test
-    void repeatedAddIncreasesQuantityAndRetriesAfterConcurrentChange() {
-        Cart original = cart(new CartItem("keyboard", 1));
-        Cart concurrent = cart(new CartItem("keyboard", 2));
-        when(store.find(BUYER)).thenReturn(original, concurrent);
+    void addsOnlyTheRequestedQuantityWithTheCatalogStockLimit() {
         when(products.find("keyboard")).thenReturn(product("keyboard", "Keyboard", "10", 5));
-        when(store.replaceItems(eq(concurrent), eq(List.of(new CartItem("keyboard", 3))), any(Instant.class)))
-                .thenReturn(true);
+        when(store.addItem(eq(BUYER), eq(new CartItem("keyboard", 1)), eq(5), any(Instant.class)))
+                .thenReturn(AddResult.ADDED);
 
         service.addToCart(BUYER, new AddCartItemRequest("keyboard", BigDecimal.ONE));
 
-        verify(store).replaceItems(eq(original), eq(List.of(new CartItem("keyboard", 2))), any(Instant.class));
-        verify(store).replaceItems(eq(concurrent), eq(List.of(new CartItem("keyboard", 3))), any(Instant.class));
+        verify(store).addItem(eq(BUYER), eq(new CartItem("keyboard", 1)), eq(5), any(Instant.class));
+        verifyNoMoreInteractions(store);
     }
 
     @Test
     void stockConflictReportsAvailableQuantityAndLowerQuantityCanBeSaved() {
-        Cart cart = cart(new CartItem("keyboard", 4));
-        when(store.find(BUYER)).thenReturn(cart);
         when(products.find("keyboard")).thenReturn(product("keyboard", "Keyboard", "10", 2));
-        when(store.replaceItems(eq(cart), eq(List.of(new CartItem("keyboard", 2))), any(Instant.class)))
-                .thenReturn(true);
+        when(store.addItem(eq(BUYER), eq(new CartItem("keyboard", 1)), eq(2), any(Instant.class)))
+                .thenReturn(AddResult.INSUFFICIENT_STOCK);
+        when(store.containsItem(BUYER, "keyboard")).thenReturn(true);
+        when(store.setItemQuantity(eq(BUYER), eq("keyboard"), eq(2), any(Instant.class))).thenReturn(true);
 
         var request = new AddCartItemRequest("keyboard", BigDecimal.ONE);
-
         assertThatExceptionOfType(CartException.class)
                 .isThrownBy(() -> service.addToCart(BUYER, request))
                 .satisfies(error -> {
@@ -107,28 +104,30 @@ class CartServiceTest {
                 .isThrownBy(() -> service.updateItemQuantity(BUYER, "keyboard", 3));
         service.updateItemQuantity(BUYER, "keyboard", 2);
 
-        verify(store).replaceItems(eq(cart), eq(List.of(new CartItem("keyboard", 2))), any(Instant.class));
+        verify(store).setItemQuantity(eq(BUYER), eq("keyboard"), eq(2), any(Instant.class));
+    }
+
+    @Test
+    void quantityUpdateReturnsNotFoundIfTheLineWasRemovedInTheMeantime() {
+        when(store.containsItem(BUYER, "keyboard")).thenReturn(true);
+        when(products.find("keyboard")).thenReturn(product("keyboard", "Keyboard", "10", 5));
+
+        assertThatExceptionOfType(CartException.class)
+                .isThrownBy(() -> service.updateItemQuantity(BUYER, "keyboard", 2))
+                .satisfies(error -> assertThat(error.status()).isEqualTo(HttpStatus.NOT_FOUND));
     }
 
     @Test
     void removingDeletedProductDoesNotRequireCatalogAvailability() {
-        Cart cart = cart(new CartItem("deleted", 1));
-        when(store.find(BUYER)).thenReturn(cart);
-        when(store.replaceItems(eq(cart), eq(List.of()), any(Instant.class))).thenReturn(true);
-
         service.remove(BUYER, "deleted");
 
-        verify(store).replaceItems(eq(cart), eq(List.of()), any(Instant.class));
+        verify(store).removeItem(eq(BUYER), eq("deleted"), any(Instant.class));
         verifyNoInteractions(products);
     }
 
     @Test
     void readsOnlyRemainingItemsAfterRemoval() {
-        var keyboard = new CartItem("keyboard", 1);
-        var original = cart(new CartItem("mouse", 1), keyboard);
-        var remaining = List.of(keyboard);
-        when(store.find(BUYER)).thenReturn(original, cart(keyboard));
-        when(store.replaceItems(eq(original), eq(remaining), any(Instant.class))).thenReturn(true);
+        when(store.find(BUYER)).thenReturn(cart(new CartItem("keyboard", 1)));
         when(products.findAll(List.of("keyboard"))).thenReturn(Map.of(
                 "keyboard", new ProductDetails("keyboard", "Keyboard", BigDecimal.TEN, 5, List.of())));
 
@@ -136,6 +135,7 @@ class CartServiceTest {
 
         assertThat(service.getCart(BUYER).items()).extracting(CartResponse.Item::productId)
                 .containsExactly("keyboard");
+        verify(store).removeItem(eq(BUYER), eq("mouse"), any(Instant.class));
         verify(products).findAll(List.of("keyboard"));
         verifyNoMoreInteractions(products);
     }

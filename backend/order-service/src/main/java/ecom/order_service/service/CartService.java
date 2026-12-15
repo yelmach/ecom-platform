@@ -9,7 +9,6 @@ import org.springframework.stereotype.Service;
 
 import ecom.order_service.dto.request.AddCartItemRequest;
 import ecom.order_service.dto.response.CartResponse;
-import ecom.order_service.dto.response.ProductDetails;
 import ecom.order_service.dto.response.CartResponse.Availability;
 import ecom.order_service.dto.response.CartResponse.Item;
 import ecom.order_service.exception.CartException;
@@ -43,41 +42,39 @@ public class CartService {
         String productId = request.productId();
         int quantity = request.quantity().intValueExact();
 
-        ProductDetails product = cartHelper.checkProductIfExist(productId);
-        cartHelper.edit(buyerId, items -> {
-            int index = CartHelper.findItemIndex(items, productId);
-            int previousQuantity = index < 0 ? 0 : items.get(index).getQuantity();
-            int quantityDesired = cartHelper.checkStock(previousQuantity + quantity, product.availableQuantity());
-            CartItem item = new CartItem(productId, quantityDesired);
-            if (index < 0) {
-                items.addFirst(item);
-            } else {
-                items.set(index, item);
+        int available = cartHelper.checkProductIfExist(productId).availableQuantity();
+        cartHelper.checkStock(quantity, available);
+
+        switch (cartRepository.addItem(buyerId, new CartItem(productId, quantity), available, Instant.now())) {
+            case ADDED -> {
+                // the item was added succefully
             }
-            return items;
-        });
+            case INSUFFICIENT_STOCK -> throw cartHelper.insufficientStock(available);
+            case CONCURRENT_CHANGE -> throw new CartException(HttpStatus.CONFLICT,
+                    "Your cart changed while saving. Refresh it and try again.");
+        }
     }
 
     public void updateItemQuantity(String buyerId, String productId, int quantity) {
-        cartHelper.edit(buyerId, items -> {
-            int index = CartHelper.findItemIndex(items, productId);
-            if (index < 0) {
-                throw new CartException(HttpStatus.NOT_FOUND, "This item is no longer in your cart.");
-            }
-            ProductDetails product = cartHelper.checkProductIfExist(productId);
-            items.set(index, new CartItem(productId, cartHelper.checkStock(quantity, product.availableQuantity())));
-            return items;
-        });
+        if (!cartRepository.containsItem(buyerId, productId)) {
+            throw itemNotFound();
+        }
+        int available = cartHelper.checkProductIfExist(productId).availableQuantity();
+        cartHelper.checkStock(quantity, available);
+        if (!cartRepository.setItemQuantity(buyerId, productId, quantity, Instant.now())) {
+            throw itemNotFound();
+        }
     }
 
     public void remove(String buyerId, String productId) {
-        cartHelper.edit(buyerId, items -> {
-            items.removeIf(item -> item.getProductId().equals(productId));
-            return items;
-        });
+        cartRepository.removeItem(buyerId, productId, Instant.now());
     }
 
     public void clearCart(String buyerId) {
         cartRepository.clearCart(buyerId, Instant.now());
+    }
+
+    private CartException itemNotFound() {
+        return new CartException(HttpStatus.NOT_FOUND, "This item is no longer in your cart.");
     }
 }
