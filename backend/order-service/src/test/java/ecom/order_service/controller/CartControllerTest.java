@@ -22,6 +22,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import ecom.order_service.dto.request.AddCartItemRequest;
 import ecom.order_service.dto.response.CartResponse;
 import ecom.order_service.exception.GlobalErrorHandler;
 import ecom.order_service.service.CartService;
@@ -86,8 +87,8 @@ class CartControllerTest {
                 .andExpect(status().isNoContent());
 
         verify(service).getCart(BUYER);
-        verify(service).updateCart(BUYER, "item-1", 2);
-        verify(service).setQuantity(BUYER, "item-1", 1);
+        verify(service).addToCart(BUYER, new AddCartItemRequest("item-1", BigDecimal.valueOf(2)));
+        verify(service).updateItemQuantity(BUYER, "item-1", 1);
         verify(service).remove(BUYER, "item-1");
         verify(service).clearCart(BUYER);
     }

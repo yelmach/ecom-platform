@@ -31,17 +31,17 @@ public class CartHelper {
     private final CartRepository cartRepository;
     private final CartProductClient products;
 
-    public ProductDetails requireProduct(String productId) {
+    public ProductDetails checkProductIfExist(String productId) {
         return products.find(productId)
                 .orElseThrow(() -> new CartException(HttpStatus.NOT_FOUND, "This product is no longer available."));
     }
 
-    public int checkStock(long desired, int available) {
+    public int checkStock(int desired, int available) {
         if (desired > available) {
             throw new CartException(HttpStatus.CONFLICT, "There is only " + available + "items available in stock.",
                     Map.of("availableQuantity", available));
         }
-        return (int) desired;
+        return desired;
     }
 
     public Item describe(CartItem item) {
@@ -51,16 +51,16 @@ public class CartHelper {
         }
 
         ProductDetails product = current.get();
-        int availableQuentity = product.availableQuantity();
+        int availableQuantity = product.availableQuantity();
         BigDecimal price = product.price().setScale(2, RoundingMode.HALF_UP);
         Availability availability = Availability.AVAILABLE;
-        if (availableQuentity == 0) {
+        if (availableQuantity == 0) {
             availability = Availability.OUT_OF_STOCK;
-        } else if (item.getQuantity() > availableQuentity) {
+        } else if (item.getQuantity() > availableQuantity) {
             availability = Availability.INSUFFICIENT_STOCK;
         }
         BigDecimal quantityTotalPrice = price.multiply(BigDecimal.valueOf(item.getQuantity()));
-        return new Item(item.getProductId(), product.name(), product.mediaIds(), item.getQuantity(), availableQuentity, price,
+        return new Item(item.getProductId(), product.name(), product.mediaIds(), item.getQuantity(), availableQuantity, price,
                 quantityTotalPrice, availability);
     }
 

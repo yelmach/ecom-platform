@@ -18,6 +18,7 @@ import org.bson.types.ObjectId;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 
+import ecom.order_service.dto.request.AddCartItemRequest;
 import ecom.order_service.service.CartProductClient.ProductDetails;
 import ecom.order_service.exception.CartException;
 import ecom.order_service.helpers.CartHelper;
@@ -75,7 +76,7 @@ class CartServiceTest {
         when(store.replaceItems(eq(concurrent), eq(List.of(new CartItem("keyboard", 3))), any(Instant.class)))
                 .thenReturn(true);
 
-        service.updateCart(BUYER, "keyboard", 1);
+        service.addToCart(BUYER, new AddCartItemRequest("keyboard", BigDecimal.ONE));
 
         verify(store).replaceItems(eq(original), eq(List.of(new CartItem("keyboard", 2))), any(Instant.class));
         verify(store).replaceItems(eq(concurrent), eq(List.of(new CartItem("keyboard", 3))), any(Instant.class));
@@ -89,14 +90,15 @@ class CartServiceTest {
         when(store.replaceItems(eq(cart), eq(List.of(new CartItem("keyboard", 2))), any(Instant.class)))
                 .thenReturn(true);
 
-        assertThatExceptionOfType(CartException.class).isThrownBy(() -> service.updateCart(BUYER, "keyboard", 1))
+        assertThatExceptionOfType(CartException.class)
+                .isThrownBy(() -> service.addToCart(BUYER, new AddCartItemRequest("keyboard", BigDecimal.ONE)))
                 .satisfies(error -> {
                     assertThat(error.status()).isEqualTo(HttpStatus.CONFLICT);
                     assertThat(error.details()).containsEntry("availableQuantity", 2);
                 });
         assertThatExceptionOfType(CartException.class)
-                .isThrownBy(() -> service.setQuantity(BUYER, "keyboard", 3));
-        service.setQuantity(BUYER, "keyboard", 2);
+                .isThrownBy(() -> service.updateItemQuantity(BUYER, "keyboard", 3));
+        service.updateItemQuantity(BUYER, "keyboard", 2);
 
         verify(store).replaceItems(eq(cart), eq(List.of(new CartItem("keyboard", 2))), any(Instant.class));
     }

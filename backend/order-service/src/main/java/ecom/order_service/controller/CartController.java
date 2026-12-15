@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import ecom.order_service.dto.request.AddCartItemRequest;
-import ecom.order_service.dto.request.SetCartQuantityRequest;
+import ecom.order_service.dto.request.UpdateItemQuantityRequest;
 import ecom.order_service.dto.response.CartResponse;
 import ecom.order_service.exception.CartException;
 import ecom.order_service.service.CartService;
@@ -32,42 +32,46 @@ public class CartController {
 
     @GetMapping
     @ResponseStatus(HttpStatus.OK)
-    CartResponse getCart(@RequestHeader(value = BUYER_ID) String userId,@RequestHeader(value = ROLE) String role) {
-        return cartService.getCart(buyerRoleVerification(userId, role));
+    CartResponse getCart(@RequestHeader(value = BUYER_ID) String buyerId, @RequestHeader(value = ROLE) String role) {
+        return cartService.getCart(buyerRoleVerification(buyerId, role));
     }
 
     @PostMapping("/items")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void updateCart(@RequestHeader(value = BUYER_ID) String userId,@RequestHeader(value = ROLE) String role,@Valid @RequestBody AddCartItemRequest request) {
-        cartService.updateCart(buyerRoleVerification(userId, role), request.productId(), request.quantity().intValueExact());
+    void addToCart(@RequestHeader(value = BUYER_ID) String buyerId, @RequestHeader(value = ROLE) String role,
+            @Valid @RequestBody AddCartItemRequest request) {
+        cartService.addToCart(buyerRoleVerification(buyerId, role), request);
     }
 
     @PatchMapping("/items/{productId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void setItemQuantity(@RequestHeader(value = BUYER_ID) String userId,@RequestHeader(value = ROLE) String role,@PathVariable String productId, @Valid @RequestBody SetCartQuantityRequest request) {
-        cartService.setQuantity(buyerRoleVerification(userId, role), productId, request.quantity().intValueExact());
+    void updateItemQuantity(@RequestHeader(value = BUYER_ID) String buyerId, @RequestHeader(value = ROLE) String role,
+            @PathVariable String productId, @Valid @RequestBody UpdateItemQuantityRequest request) {
+        cartService.updateItemQuantity(buyerRoleVerification(buyerId, role), productId,
+                request.quantity().intValueExact());
     }
 
     @DeleteMapping("/items/{productId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void removeItem(@RequestHeader(value = BUYER_ID) String userId,@RequestHeader(value = ROLE) String role, @PathVariable String productId) {
-        cartService.remove(buyerRoleVerification(userId, role), productId);
+    void removeItem(@RequestHeader(value = BUYER_ID) String buyerId, @RequestHeader(value = ROLE) String role,
+            @PathVariable String productId) {
+        cartService.remove(buyerRoleVerification(buyerId, role), productId);
     }
 
     @DeleteMapping
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void clearCart(@RequestHeader(value = BUYER_ID) String userId,
-               @RequestHeader(value = ROLE) String role) {
-        cartService.clearCart(buyerRoleVerification(userId, role));
+    void clearCart(@RequestHeader(value = BUYER_ID) String buyerId,
+            @RequestHeader(value = ROLE) String role) {
+        cartService.clearCart(buyerRoleVerification(buyerId, role));
     }
 
-    private String buyerRoleVerification(String userId, String role) {
-        if (userId == null || userId.isBlank()) {
+    private String buyerRoleVerification(String buyerId, String role) {
+        if (buyerId == null || buyerId.isBlank()) {
             throw new CartException(HttpStatus.UNAUTHORIZED, "Sign in to use your cart.");
         }
         if (!"CLIENT".equals(role)) {
             throw new CartException(HttpStatus.FORBIDDEN, "Only buyers can use the cart.");
         }
-        return userId;
+        return buyerId;
     }
 }
