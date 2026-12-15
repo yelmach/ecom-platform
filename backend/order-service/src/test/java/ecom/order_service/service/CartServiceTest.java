@@ -118,6 +118,41 @@ class CartServiceTest {
     }
 
     @Test
+    void skipsTheProductLookupIfTheCartDoesNotContainTheLine() {
+        assertThatExceptionOfType(CartException.class)
+                .isThrownBy(() -> service.updateItemQuantity(BUYER, "keyboard", 2))
+                .satisfies(error -> assertThat(error.status()).isEqualTo(HttpStatus.NOT_FOUND));
+
+        verify(store).containsItem(BUYER, "keyboard");
+        verifyNoMoreInteractions(store);
+        verifyNoInteractions(products);
+    }
+
+    @Test
+    void asksTheBuyerToRefreshIfTheRepositoryCannotApplyTheAdd() {
+        when(products.find("keyboard")).thenReturn(product("keyboard", "Keyboard", "10", 5));
+        when(store.addItem(eq(BUYER), eq(new CartItem("keyboard", 1)), eq(5), any(Instant.class)))
+                .thenReturn(AddResult.CONCURRENT_CHANGE);
+        var request = new AddCartItemRequest("keyboard", BigDecimal.ONE);
+
+        assertThatExceptionOfType(CartException.class)
+                .isThrownBy(() -> service.addToCart(BUYER, request))
+                .withMessage("Your cart changed while saving. Refresh it and try again.")
+                .satisfies(error -> assertThat(error.status()).isEqualTo(HttpStatus.CONFLICT));
+    }
+
+    @Test
+    void returnsNotFoundWhenAddingAProductMissingFromTheCatalog() {
+        when(products.find("keyboard")).thenReturn(Optional.empty());
+        var request = new AddCartItemRequest("keyboard", BigDecimal.ONE);
+
+        assertThatExceptionOfType(CartException.class)
+                .isThrownBy(() -> service.addToCart(BUYER, request))
+                .satisfies(error -> assertThat(error.status()).isEqualTo(HttpStatus.NOT_FOUND));
+        verifyNoInteractions(store);
+    }
+
+    @Test
     void removingDeletedProductDoesNotRequireCatalogAvailability() {
         service.remove(BUYER, "deleted");
 

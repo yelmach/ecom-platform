@@ -107,6 +107,19 @@ class CartProductClientTest {
                 .satisfies(error -> assertThat(error.status()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = { "", "[null]", "[{\"name\":\"Keyboard\",\"price\":125.50}]",
+            "[{\"id\":\" \",\"name\":\"Keyboard\",\"price\":125.50}]" })
+    void reportsIncompleteBatchResponsesAsServiceUnavailable(String body) {
+        server.expect(requestTo(PRODUCT_SERVICE + "/internal/products/lookup"))
+                .andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
+        var productIds = List.of(PRODUCT_ID);
+
+        assertThatExceptionOfType(CartException.class)
+                .isThrownBy(() -> client.findAll(productIds))
+                .satisfies(error -> assertThat(error.status()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE));
+    }
+
     @Test
     void reportsAnUpstreamFailureAsServiceUnavailable() {
         server.expect(requestTo(PRODUCT_URL)).andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR));
