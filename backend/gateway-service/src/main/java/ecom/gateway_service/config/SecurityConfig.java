@@ -25,6 +25,9 @@ import reactor.core.publisher.Mono;
 public class SecurityConfig {
 
     private static final String SELLER = "SELLER";
+    private static final String CLIENT = "CLIENT";
+    private static final String CART_PATH = "/cart";
+    private static final String CART_PATH_BY_PRODUCTID = "/cart/items/{productId}";
     private static final String PRODUCTS_PATH = "/products";
     private static final String PRODUCTS_PATH_PATTERN = "/products/*";
 
@@ -36,6 +39,10 @@ public class SecurityConfig {
         return statelessApi(http)
                 .securityMatcher(protectedEndpoints())
                 .authorizeExchange(authorize -> authorize
+                        .pathMatchers(HttpMethod.GET, CART_PATH).hasRole(CLIENT)
+                        .pathMatchers(HttpMethod.POST, "/cart/items").hasRole(CLIENT)
+                        .pathMatchers(HttpMethod.PATCH, CART_PATH_BY_PRODUCTID).hasRole(CLIENT)
+                        .pathMatchers(HttpMethod.DELETE, CART_PATH, CART_PATH_BY_PRODUCTID).hasRole(CLIENT)
                         .pathMatchers(HttpMethod.POST, PRODUCTS_PATH, "/media/images").hasRole(SELLER)
                         .pathMatchers(HttpMethod.PUT, PRODUCTS_PATH_PATTERN).hasRole(SELLER)
                         .pathMatchers(HttpMethod.DELETE, PRODUCTS_PATH_PATTERN).hasRole(SELLER)
@@ -73,12 +80,12 @@ public class SecurityConfig {
 
     private ServerWebExchangeMatcher protectedEndpoints() {
         return new OrServerWebExchangeMatcher(
-                pathMatchers("/cart", "/cart/**", "/orders", "/orders/**"),
-                pathMatchers(HttpMethod.GET, "/products/me", "/users/me"),
-                pathMatchers(HttpMethod.PATCH, "/users/me"),
-                pathMatchers(HttpMethod.POST, PRODUCTS_PATH, "/media/images", "/media/profile"),
+                pathMatchers( "/orders", "/orders/**"),
+                pathMatchers(HttpMethod.GET, "/products/me", "/users/me", CART_PATH),
+                pathMatchers(HttpMethod.PATCH, "/users/me", CART_PATH_BY_PRODUCTID),
+                pathMatchers(HttpMethod.POST, PRODUCTS_PATH, "/media/images", "/media/profile", "/cart/items"),
                 pathMatchers(HttpMethod.PUT, PRODUCTS_PATH_PATTERN),
-                pathMatchers(HttpMethod.DELETE, PRODUCTS_PATH_PATTERN));
+                pathMatchers(HttpMethod.DELETE, PRODUCTS_PATH_PATTERN, CART_PATH, CART_PATH_BY_PRODUCTID));
     }
 
     private ServerHttpSecurity statelessApi(ServerHttpSecurity http) {

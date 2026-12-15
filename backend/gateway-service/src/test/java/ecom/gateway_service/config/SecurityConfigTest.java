@@ -84,11 +84,16 @@ class SecurityConfigTest {
         String clientToken = token(SIGNING_KEY, "CLIENT", Instant.now().plusSeconds(60));
         String sellerToken = token(SIGNING_KEY, "SELLER", Instant.now().plusSeconds(60));
 
-        for (String path : List.of("/cart", "/cart/items/product-1", "/orders", "/orders/order-1")) {
+        for (String path : List.of("/orders", "/orders/order-1")) {
             webTestClient.get().uri(path).exchange().expectStatus().isUnauthorized();
             expectUnauthorized(path, "not-a-jwt");
             expectAllowed(HttpMethod.GET, path, clientToken);
         }
+        expectBuyerOnly(HttpMethod.GET, "/cart", clientToken, sellerToken);
+        expectBuyerOnly(HttpMethod.POST, "/cart/items", clientToken, sellerToken);
+        expectBuyerOnly(HttpMethod.PATCH, "/cart/items/product-1", clientToken, sellerToken);
+        expectBuyerOnly(HttpMethod.DELETE, "/cart/items/product-1", clientToken, sellerToken);
+        expectBuyerOnly(HttpMethod.DELETE, "/cart", clientToken, sellerToken);
         expectAllowed(HttpMethod.PATCH, "/orders/order-1", sellerToken);
     }
 
@@ -236,6 +241,17 @@ class SecurityConfigTest {
                 .expectStatus().isOk();
     }
 
+    private void expectBuyerOnly(HttpMethod method, String path, String clientToken, String sellerToken) {
+        webTestClient.method(method).uri(path).exchange().expectStatus().isUnauthorized();
+        webTestClient.method(method).uri(path)
+                .header(HttpHeaders.AUTHORIZATION, bearer("not-a-jwt"))
+                .exchange().expectStatus().isUnauthorized();
+        webTestClient.method(method).uri(path)
+                .header(HttpHeaders.AUTHORIZATION, bearer(sellerToken))
+                .exchange().expectStatus().isForbidden();
+        expectAllowed(method, path, clientToken);
+    }
+
     private static String bearer(String token) {
         return "Bearer " + token;
     }
@@ -293,7 +309,7 @@ class SecurityConfigTest {
                             "/auth/login", "/auth/register", "/products", "/products/{id}",
                             "/users/me", "/media/images", "/media/images/{id}", "/internal/products/{id}/ownership",
                             "/media/profile", "/media/profile/{id}",
-                            "/cart", "/cart/items/{id}", "/orders", "/orders/{id}"
+                            "/cart", "/cart/items", "/cart/items/{id}", "/orders", "/orders/{id}"
                     },
                     method = {
                             RequestMethod.GET, RequestMethod.POST, RequestMethod.PUT,

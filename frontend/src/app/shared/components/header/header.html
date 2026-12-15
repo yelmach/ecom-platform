@@ -26,17 +26,21 @@
 
   <div class="nav-actions">
     @if (isAuthenticated()) {
-      @if (isSeller) {
-        <a matButton="filled" routerLink="/seller">Seller Dashboard</a>
-      }
+    @if (isSeller) {
+    <a matButton="filled" routerLink="/seller">Seller Dashboard</a>
+    } @else {
+    <a mat-icon-button class="cart-link" routerLink="/shop/cart" aria-label="Shopping cart">
+      <mat-icon>shopping_cart</mat-icon>
+    </a>
+    }
 
-      <button class="avatar" (click)="openProfile()">
-        @if (avatarUrl()) {
-          <img [src]="avatarUrl()!" [alt]="currentUser()!.username" />
-        } @else {
-          <mat-icon>account_circle</mat-icon>
-        }
-      </button>
+    <button class="avatar" (click)="openProfile()">
+      @if (avatarUrl()) {
+      <img [src]="avatarUrl()!" [alt]="currentUser()!.username" />
+      } @else {
+      <mat-icon>account_circle</mat-icon>
+      }
+    </button>
 
       <button mat-icon-button (click)="logout()" aria-label="Logout">
         <mat-icon>logout</mat-icon>

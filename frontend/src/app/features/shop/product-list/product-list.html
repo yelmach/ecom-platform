@@ -25,7 +25,7 @@
               <p class="product-category">{{ label }}</p>
             }
             <div class="feet">
-              <p class="product-price">{{ product.price | currency }}</p>
+              <p class="product-price">{{ product.price | currency:'MAD':'code' }}</p>
               <button matButton (click)="openProductDetails(product)">
                 View detail
                 <mat-icon iconPositionEnd>arrow_forward</mat-icon>

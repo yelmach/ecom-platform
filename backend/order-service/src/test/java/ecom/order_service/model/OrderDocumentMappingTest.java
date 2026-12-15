@@ -1,4 +1,4 @@
-package ecom.order_service.config;
+package ecom.order_service.model;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -7,10 +7,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 
-import ecom.order_service.cart.Cart;
-import ecom.order_service.cart.CartItem;
-import ecom.order_service.order.Order;
-import ecom.order_service.order.OrderItem;
 import org.bson.Document;
 import org.bson.types.Decimal128;
 import org.bson.types.ObjectId;
@@ -50,36 +46,51 @@ class OrderDocumentMappingTest {
         var bson = new Document();
         converter.write(cart, bson);
 
-        assertThat(bson).containsEntry("_id", cart.id())
-                .containsEntry("buyerId", cart.buyerId());
+        assertThat(bson).containsEntry("_id", cart.getId())
+                .containsEntry("buyerId", cart.getBuyerId());
         var encoded = bson.toBsonDocument();
-        assertThat(Instant.ofEpochMilli(encoded.getDateTime("createdAt").getValue())).isEqualTo(cart.createdAt());
-        assertThat(Instant.ofEpochMilli(encoded.getDateTime("updatedAt").getValue())).isEqualTo(cart.updatedAt());
+        assertThat(Instant.ofEpochMilli(encoded.getDateTime("createdAt").getValue())).isEqualTo(cart.getCreatedAt());
+        assertThat(Instant.ofEpochMilli(encoded.getDateTime("updatedAt").getValue())).isEqualTo(cart.getUpdatedAt());
         assertThat(bson.getList("items", Document.class)).singleElement().satisfies(item ->
-                assertThat(item).containsEntry("productId", cart.items().getFirst().productId())
+                assertThat(item).containsEntry("productId", cart.getItems().getFirst().getProductId())
                         .containsEntry("quantity", 2));
         assertThat(converter.read(Cart.class, bson)).isEqualTo(cart);
+        for (String legacyType : List.of("ecom.order_service.cart.Cart", "ecom.order_service.models.Cart")) {
+            var legacy = new Document(bson).append("_class", legacyType);
+            assertThat(converter.read(Cart.class, legacy)).isEqualTo(cart);
+        }
     }
 
     @Test
     void orderStoresItemSnapshotsAndDecimal128Amounts() {
         var converter = converter();
         var item = new OrderItem("product-1", "seller-1", "Keyboard", "keyboards", 2, new BigDecimal("19.99"));
-        var order = new Order(new ObjectId(), "buyer-1", List.of(item), "PENDING", new BigDecimal("39.98"),
-                "123 Main Street\nApartment 4", TIMESTAMP, TIMESTAMP);
+        var order = new Order();
+        order.id = new ObjectId();
+        order.buyerId = "buyer-1";
+        order.items = List.of(item);
+        order.status = "PENDING";
+        order.totalAmount = new BigDecimal("39.98");
+        order.deliveryAddress = "123 Main Street\nApartment 4";
+        order.createdAt = TIMESTAMP;
+        order.updatedAt = TIMESTAMP;
 
         var bson = new Document();
         converter.write(order, bson);
 
-        assertThat(bson).containsEntry("_id", order.id())
-                .containsEntry("totalAmount", new Decimal128(order.totalAmount()))
-                .containsEntry("deliveryAddress", order.deliveryAddress());
+        assertThat(bson).containsEntry("_id", order.id)
+                .containsEntry("totalAmount", new Decimal128(order.totalAmount))
+                .containsEntry("deliveryAddress", order.deliveryAddress);
         assertThat(bson.getList("items", Document.class)).singleElement().satisfies(snapshot ->
-                assertThat(snapshot).containsEntry("category", item.category())
-                        .containsEntry("productName", item.productName())
-                        .containsEntry("sellerId", item.sellerId())
-                        .containsEntry("unitPrice", new Decimal128(item.unitPrice())));
-        assertThat(converter.read(Order.class, bson)).isEqualTo(order);
+                assertThat(snapshot).containsEntry("category", item.getCategory())
+                        .containsEntry("productName", item.getProductName())
+                        .containsEntry("sellerId", item.getSellerId())
+                        .containsEntry("unitPrice", new Decimal128(item.getUnitPrice())));
+        assertThat(converter.read(Order.class, bson)).usingRecursiveComparison().isEqualTo(order);
+        for (String legacyType : List.of("ecom.order_service.order.Order", "ecom.order_service.models.Order")) {
+            var legacy = new Document(bson).append("_class", legacyType);
+            assertThat(converter.read(Order.class, legacy)).usingRecursiveComparison().isEqualTo(order);
+        }
     }
 
     private MappingMongoConverter converter() {

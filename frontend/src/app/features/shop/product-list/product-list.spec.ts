@@ -86,6 +86,8 @@ describe('ProductList Component', () => {
 
         // Verify state after initialization
         expect(component.products()).toEqual([mockProduct]);
+        expect(fixture.nativeElement.querySelector('.product-price')?.textContent?.replace(/\s/g, ''))
+            .toBe('MAD99.99');
         expect(component.currentPage()).toBe(1); // Incremented after load
         expect(component.isLast()).toBeTrue();
         expect(component.loading()).toBeFalse();

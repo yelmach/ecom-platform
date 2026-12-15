@@ -1,22 +1,30 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
+import { provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
 
 import { ProductDetails } from './product-details';
 import { MediaService } from '../../../core/services/media.service';
 import { Product } from '../../../core/models/product';
 import { ProductImagesResponse } from '../../../core/models/media';
+import { User } from '../../../core/models/user';
+import { AuthService } from '../../../core/services/auth.service';
+import { CartService } from '../../../core/services/cart.service';
 
 describe('ProductDetails Component', () => {
   let component: ProductDetails;
   let fixture: ComponentFixture<ProductDetails>;
   let mediaServiceSpy: jasmine.SpyObj<MediaService>;
+  let cartSpy: jasmine.SpyObj<CartService>;
+  const user = signal<User | null>(null);
 
   const mockProduct = {
     id: 'prod-123',
     name: 'Awesome Product',
     description: 'Product description',
     price: 49.99,
+    quantity: 5,
     mediaIds: ['media-1', 'media-2'],
   } as Product;
 
@@ -29,6 +37,8 @@ describe('ProductDetails Component', () => {
   };
 
   beforeEach(async () => {
+    user.set(null);
+    cartSpy = jasmine.createSpyObj<CartService>('CartService', ['updateCart']);
     mediaServiceSpy = jasmine.createSpyObj('MediaService', [
       'getProductImages',
       'getOrderedProductImages',
@@ -40,8 +50,27 @@ describe('ProductDetails Component', () => {
         { provide: MAT_DIALOG_DATA, useValue: mockProduct },
         { provide: MatDialogRef, useValue: {} }, // Required because MatDialogClose is in imports
         { provide: MediaService, useValue: mediaServiceSpy },
+        { provide: AuthService, useValue: { currentUser: user } },
+        { provide: CartService, useValue: cartSpy },
+        provideRouter([]),
       ],
     }).compileComponents();
+  });
+
+  it('invites guests to sign in and adds one item for a signed-in buyer', () => {
+    mediaServiceSpy.getProductImages.and.returnValue(throwError(() => new Error('No images')));
+    cartSpy.updateCart.and.returnValue(of(undefined));
+    fixture = TestBed.createComponent(ProductDetails);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Sign in to add to cart');
+    fixture.componentInstance.addToCart();
+    expect(cartSpy.updateCart).not.toHaveBeenCalled();
+
+    user.set({ userId: 'buyer', username: 'Buyer', email: 'buyer@example.com', role: 'CLIENT', avatarMediaId: null });
+    fixture.componentInstance.addToCart();
+    fixture.detectChanges();
+    expect(cartSpy.updateCart).toHaveBeenCalledOnceWith(mockProduct.id, 1);
+    expect(fixture.nativeElement.textContent).toContain('Added to your cart.');
   });
 
   describe('Initialization', () => {
@@ -52,7 +81,7 @@ describe('ProductDetails Component', () => {
       component = fixture.componentInstance;
       fixture.detectChanges(); // Triggers ngOnInit
 
-      expect(component.imageUrls().length).toBe(1);
+      expect(component.imageUrls()).toHaveSize(1);
       expect(component.imageUrls()[0]).toContain('Awesome Product');
       expect(component.currentImageUrl()).toContain('Awesome Product');
       expect(component.hasMultipleImages()).toBeFalse();
@@ -69,7 +98,7 @@ describe('ProductDetails Component', () => {
       expect(mediaServiceSpy.getProductImages).toHaveBeenCalledWith('prod-123');
       expect(mediaServiceSpy.getOrderedProductImages).toHaveBeenCalledWith(mockImagesResponse, ['media-1', 'media-2']);
       
-      expect(component.imageUrls().length).toBe(2);
+      expect(component.imageUrls()).toHaveSize(2);
       expect(component.imageUrls()).toEqual(['http://example.com/1.jpg', 'http://example.com/2.jpg']);
       expect(component.activeImageIndex()).toBe(0);
       expect(component.currentImageUrl()).toBe('http://example.com/1.jpg');

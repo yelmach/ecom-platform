@@ -41,10 +41,18 @@
   align-items: center;
   gap: 8px;
 
-  a {
+  a:not(.cart-link) {
     padding: 0 10px;
     font-size: small;
   }
+}
+
+.cart-link {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  padding: 0;
+  color: var(--mat-sys-primary);
 }
 
 .avatar {
@@ -98,7 +106,7 @@
     min-width: 0;
     gap: 4px;
 
-    a {
+    a:not(.cart-link) {
       min-width: 0;
       padding-inline: 6px;
       white-space: normal;
