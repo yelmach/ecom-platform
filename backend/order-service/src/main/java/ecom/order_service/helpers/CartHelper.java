@@ -50,7 +50,7 @@ public class CartHelper {
                 .toList();
     }
 
-    private Item buildCartLine(CartItem item, ProductDetails product) {
+    public Item buildCartLine(CartItem item, ProductDetails product) {
         if (product == null) {
             return new Item(item.getProductId(), null, List.of(), item.getQuantity(), 0, null, null,
                     Availability.DELETED);

@@ -43,6 +43,7 @@ public class SecurityConfig {
                         .pathMatchers(HttpMethod.POST, "/cart/items").hasRole(CLIENT)
                         .pathMatchers(HttpMethod.PATCH, CART_PATH_BY_PRODUCTID).hasRole(CLIENT)
                         .pathMatchers(HttpMethod.DELETE, CART_PATH, CART_PATH_BY_PRODUCTID).hasRole(CLIENT)
+                        .pathMatchers(HttpMethod.POST, "/orders").hasRole(CLIENT)
                         .pathMatchers(HttpMethod.POST, PRODUCTS_PATH, "/media/images").hasRole(SELLER)
                         .pathMatchers(HttpMethod.PUT, PRODUCTS_PATH_PATTERN).hasRole(SELLER)
                         .pathMatchers(HttpMethod.DELETE, PRODUCTS_PATH_PATTERN).hasRole(SELLER)
@@ -80,10 +81,10 @@ public class SecurityConfig {
 
     private ServerWebExchangeMatcher protectedEndpoints() {
         return new OrServerWebExchangeMatcher(
-                pathMatchers( "/orders", "/orders/**"),
+                pathMatchers("/orders/**"),
                 pathMatchers(HttpMethod.GET, "/products/me", "/users/me", CART_PATH),
                 pathMatchers(HttpMethod.PATCH, "/users/me", CART_PATH_BY_PRODUCTID),
-                pathMatchers(HttpMethod.POST, PRODUCTS_PATH, "/media/images", "/media/profile", "/cart/items"),
+                pathMatchers(HttpMethod.POST, PRODUCTS_PATH, "/media/images", "/media/profile", "/cart/items", "/orders"),
                 pathMatchers(HttpMethod.PUT, PRODUCTS_PATH_PATTERN),
                 pathMatchers(HttpMethod.DELETE, PRODUCTS_PATH_PATTERN, CART_PATH, CART_PATH_BY_PRODUCTID));
     }

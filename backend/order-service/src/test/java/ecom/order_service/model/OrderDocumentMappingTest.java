@@ -30,10 +30,14 @@ class OrderDocumentMappingTest {
             assertThat(index.getIndexOptions())
                     .containsEntry("unique", true);
         });
-        assertThat(indexes.resolveIndexFor(Order.class)).singleElement().satisfies(index -> {
+        assertThat(indexes.resolveIndexFor(Order.class)).anySatisfy(index -> {
             assertThat(index.getIndexKeys().keySet()).containsExactly("buyerId", "createdAt");
             assertThat(index.getIndexKeys()).containsEntry("buyerId", 1).containsEntry("createdAt", -1);
             assertThat(index.getIndexOptions()).containsEntry("name", "order_buyer_created_at");
+        });
+        assertThat(indexes.resolveIndexFor(Order.class)).anySatisfy(index -> {
+            assertThat(index.getIndexKeys().keySet()).containsExactly("buyerId", "checkoutId", "sellerId");
+            assertThat(index.getIndexOptions()).containsEntry("unique", true).containsKey("partialFilterExpression");
         });
     }
 
@@ -69,7 +73,7 @@ class OrderDocumentMappingTest {
         order.id = new ObjectId();
         order.buyerId = "buyer-1";
         order.items = List.of(item);
-        order.status = "PENDING";
+        order.status = OrderStatus.PENDING;
         order.totalAmount = new BigDecimal("39.98");
         order.deliveryAddress = "123 Main Street\nApartment 4";
         order.createdAt = TIMESTAMP;
@@ -91,6 +95,23 @@ class OrderDocumentMappingTest {
             var legacy = new Document(bson).append("_class", legacyType);
             assertThat(converter.read(Order.class, legacy)).usingRecursiveComparison().isEqualTo(order);
         }
+    }
+
+    @Test
+    void newSellerOrderPersistsTheInitialTimelineEntry() {
+        var converter = converter();
+        var item = new OrderItem("product-1", "seller-1", "Keyboard", "keyboards", 2, new BigDecimal("19.99"));
+        Order order = Order.pending("buyer-1", "checkout-1", "seller-1", List.of(item), "42 Market Street", TIMESTAMP);
+        var bson = new Document();
+
+        converter.write(order, bson);
+
+        assertThat(bson).containsEntry("checkoutId", "checkout-1").containsEntry("status", "PENDING");
+        assertThat(bson.getList("statusTimeline", Document.class)).singleElement().satisfies(entry -> {
+            assertThat(entry).containsEntry("status", "PENDING").containsEntry("actorId", "buyer-1");
+            assertThat(entry.getDate("timestamp").toInstant()).isEqualTo(TIMESTAMP);
+        });
+        assertThat(converter.read(Order.class, bson).getStatusTimeline()).isEqualTo(order.getStatusTimeline());
     }
 
     private MappingMongoConverter converter() {

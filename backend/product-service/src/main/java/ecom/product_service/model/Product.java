@@ -3,6 +3,7 @@ package ecom.product_service.model;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.Id;
@@ -57,6 +58,11 @@ public class Product {
     @Builder.Default
     @NotNull(message = "Media IDs cannot be null")
     private List<@NotBlank(message = "Media ID cannot be blank") String> mediaIds = new ArrayList<>();
+
+    private Map<String, CheckoutStock> checkoutStock;
+
+    public record CheckoutStock(int quantity, boolean restored) {
+    }
 
     @CreatedDate
     private LocalDateTime createdAt;

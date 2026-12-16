@@ -1,12 +1,13 @@
-import { AsyncPipe, CurrencyPipe } from '@angular/common';
+import { AsyncPipe, CurrencyPipe, Location } from '@angular/common';
 import { Component, computed, inject, linkedSignal, OnInit, signal } from '@angular/core';
 import { MatButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { catchError, finalize, map, Observable, of } from 'rxjs';
 import {CartService, cartErrorMessage, selectedTotal } from '../../../core/services/cart.service';
 import { MediaService } from '../../../core/services/media.service';
 import { CartImageRequest, CartItem, CartResponse } from '../../../core/models/cart';
+import { readCheckoutSelection } from '../checkout/checkout-selection';
 
 @Component({
   selector: 'app-cart-page',
@@ -17,7 +18,7 @@ import { CartImageRequest, CartItem, CartResponse } from '../../../core/models/c
 export class CartPage implements OnInit {
   private readonly cartService = inject(CartService);
   private readonly mediaService = inject(MediaService);
-  private readonly route = inject(ActivatedRoute);
+  private readonly location = inject(Location);
   private readonly excluded = signal<ReadonlySet<string>>(new Set());
 
   readonly cart = signal<CartResponse | null>(null);
@@ -125,10 +126,13 @@ export class CartPage implements OnInit {
   }
 
   private show(cart: CartResponse): void {
-    if (this.cart() === null && this.route.snapshot.queryParamMap.has('item')) {
-      const wanted = new Set(this.route.snapshot.queryParamMap.getAll('item'));
-      this.excluded.set(new Set(cart.items.filter((line) => !wanted.has(line.productId))
-        .map((line) => line.productId)));
+    if (this.cart() === null) {
+      const selectedIds = readCheckoutSelection(this.location.getState());
+      if (selectedIds !== null) {
+        const wanted = new Set(selectedIds);
+        this.excluded.set(new Set(cart.items.filter((line) => !wanted.has(line.productId))
+          .map((line) => line.productId)));
+      }
     }
 
     this.cart.set(cart);

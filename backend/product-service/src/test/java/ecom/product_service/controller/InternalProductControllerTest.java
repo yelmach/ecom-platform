@@ -4,6 +4,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -11,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -21,20 +24,23 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import ecom.product_service.exception.GlobalExceptionHandler;
 import ecom.product_service.model.Product;
 import ecom.product_service.repository.ProductRepository;
+import ecom.product_service.service.CheckoutStockService;
 import ecom.product_service.service.MediaValidationService;
 import ecom.product_service.service.ProductService;
 
 class InternalProductControllerTest {
     private ProductRepository repository;
     private MockMvc mvc;
+    private CheckoutStockService checkoutStock;
 
     @BeforeEach
     void setUp() {
         repository = mock(ProductRepository.class);
+        checkoutStock = mock(CheckoutStockService.class);
         ProductService service = new ProductService(repository, mock(MediaValidationService.class),
                 mock(org.springframework.data.mongodb.core.MongoTemplate.class),
                 mock(ecom.product_service.event.ProductEventProducer.class));
-        mvc = MockMvcBuilders.standaloneSetup(new InternalProductController(service))
+        mvc = MockMvcBuilders.standaloneSetup(new InternalProductController(service, checkoutStock))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
     }
 
@@ -83,4 +89,18 @@ class InternalProductControllerTest {
         verify(repository).findAllById(productIds);
         verifyNoMoreInteractions(repository);
     }
+    @Test
+    void deductsAndRestoresStockThroughTheInternalEndpoint() throws Exception {
+        UUID operation = UUID.randomUUID();
+        String uri = "/internal/products/prod-1/checkout-stock/" + operation;
+        when(checkoutStock.deduct("prod-1", operation, 2)).thenReturn(true);
+
+        mvc.perform(put(uri).param("quantity", "2")).andExpect(status().isNoContent());
+        mvc.perform(put(uri).param("quantity", "3")).andExpect(status().isConflict());
+        mvc.perform(put(uri).param("quantity", "0")).andExpect(status().isBadRequest());
+        mvc.perform(delete(uri).param("quantity", "2")).andExpect(status().isNoContent());
+
+        verify(checkoutStock).restore("prod-1", operation, 2);
+    }
+
 }

@@ -1,0 +1,31 @@
+.checkout-form {
+  display: grid;
+  gap: 8px;
+
+  label { font: var(--mat-sys-label-large); }
+
+  textarea {
+    width: 100%;
+    padding: 10px;
+    resize: none;
+    font: inherit;
+    color: inherit;
+    background: var(--mat-sys-surface);
+    border: 1px solid var(--mat-sys-outline);
+    border-radius: var(--mat-sys-corner-small);
+  }
+
+  output:empty { display: none; }
+  .notice { margin: 0; }
+  .notice ul { margin: 8px 0 0; padding-inline-start: 18px; }
+}
+
+.payment-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  input { accent-color: var(--mat-sys-primary); }
+}
+
+.payment-total { margin-block-end: 8px; }

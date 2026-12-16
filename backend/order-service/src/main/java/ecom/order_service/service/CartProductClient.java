@@ -20,6 +20,8 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class CartProductClient {
 
+    private static final String STOCK_URI = "/internal/products/{id}/checkout-stock/{operationId}?quantity={quantity}";
+
     private final RestClient productRestClient;
 
     public Map<String, ProductDetails> findAll(List<String> productIds) {
@@ -59,6 +61,25 @@ public class CartProductClient {
             return Optional.of(product);
         } catch (HttpClientErrorException.NotFound ex) {
             return Optional.empty();
+        } catch (RestClientException ex) {
+            throw serviceUnavailable();
+        }
+    }
+
+    public boolean deduct(String productId, String operationId, int quantity) {
+        try {
+            productRestClient.put().uri(STOCK_URI, productId, operationId, quantity).retrieve().toBodilessEntity();
+            return true;
+        } catch (HttpClientErrorException.Conflict ex) {
+            return false;
+        } catch (RestClientException ex) {
+            throw serviceUnavailable();
+        }
+    }
+
+    public void restore(String productId, String operationId, int quantity) {
+        try {
+            productRestClient.delete().uri(STOCK_URI, productId, operationId, quantity).retrieve().toBodilessEntity();
         } catch (RestClientException ex) {
             throw serviceUnavailable();
         }

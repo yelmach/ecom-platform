@@ -94,6 +94,7 @@ class SecurityConfigTest {
         expectBuyerOnly(HttpMethod.PATCH, "/cart/items/product-1", clientToken, sellerToken);
         expectBuyerOnly(HttpMethod.DELETE, "/cart/items/product-1", clientToken, sellerToken);
         expectBuyerOnly(HttpMethod.DELETE, "/cart", clientToken, sellerToken);
+        expectBuyerOnly(HttpMethod.POST, "/orders", clientToken, sellerToken);
         expectAllowed(HttpMethod.PATCH, "/orders/order-1", sellerToken);
     }
 

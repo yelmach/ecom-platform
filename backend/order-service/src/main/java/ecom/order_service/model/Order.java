@@ -17,8 +17,13 @@ import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 
+import lombok.Getter;
+
+@Getter
 @Document(collection = "orders")
 @CompoundIndex(name = "order_buyer_created_at", def = "{'buyerId': 1, 'createdAt': -1}")
+@CompoundIndex(name = "order_checkout_seller", def = "{'buyerId': 1, 'checkoutId': 1, 'sellerId': 1}",
+        unique = true, partialFilter = "{'checkoutId': {'$exists': true}, 'sellerId': {'$exists': true}}")
 public class Order {
     @Id
     ObjectId id;
@@ -30,7 +35,9 @@ public class Order {
     List<@NotNull @Valid OrderItem> items;
 
     @NotNull
-    String status;
+    OrderStatus status;
+
+    List<OrderStatusChange> statusTimeline;
 
     @NotNull
     @Positive
@@ -40,7 +47,32 @@ public class Order {
     @NotBlank
     String deliveryAddress;
 
+    String checkoutId;
+
+    String sellerId;
+
+    String paymentMethod;
+
     Instant createdAt;
 
     Instant updatedAt;
+
+    public static Order pending(String buyerId, String checkoutId, String sellerId, List<OrderItem> items,
+            String deliveryAddress, Instant now) {
+        Order order = new Order();
+        order.buyerId = buyerId;
+        order.checkoutId = checkoutId;
+        order.sellerId = sellerId;
+        order.items = items;
+        order.status = OrderStatus.PENDING;
+        order.statusTimeline = List.of(new OrderStatusChange(order.status, now, buyerId));
+        order.paymentMethod = "PAY_ON_DELIVERY";
+        order.totalAmount = items.stream()
+                .map(item -> item.getUnitPrice().multiply(BigDecimal.valueOf(item.getQuantity())))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        order.deliveryAddress = deliveryAddress;
+        order.createdAt = now;
+        order.updatedAt = now;
+        return order;
+    }
 }

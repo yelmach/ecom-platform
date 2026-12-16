@@ -1,13 +1,15 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideLocationMocks } from '@angular/common/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { of, Subject, throwError } from 'rxjs';
 
 import { CartItem, CartResponse } from '../../../core/models/cart';
 import { CartService } from '../../../core/services/cart.service';
 import { CartPage } from './cart-page';
-import { CheckoutReview } from './checkout-review';
+import { CheckoutReview } from '../checkout/checkout-review';
 
 describe('Shopping cart', () => {
   const keyboard: CartItem = {
@@ -25,22 +27,20 @@ describe('Shopping cart', () => {
   const fullCart: CartResponse = { items: [keyboard, mouse, missing], total: 26.33 };
   const emptyCart: CartResponse = { items: [], total: 0 };
   let api: jasmine.SpyObj<CartService>;
-  let params: ReturnType<typeof convertToParamMap>;
 
   beforeEach(() => {
     api = jasmine.createSpyObj<CartService>('CartService', ['getCart', 'setQuantity', 'clearCart', 'remove']);
     api.getCart.and.returnValue(of(fullCart));
-    params = convertToParamMap({});
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
-        provideRouter([]),
+        provideLocationMocks(),
+        provideRouter([
+          { path: 'shop/cart', component: CartPage },
+          { path: 'shop/checkout', component: CheckoutReview },
+        ]),
         { provide: CartService, useValue: api },
-        {
-          provide: ActivatedRoute,
-          useFactory: () => ({ snapshot: { queryParamMap: params }, queryParamMap: of(params) }),
-        },
       ],
     });
   });
@@ -82,21 +82,39 @@ describe('Shopping cart', () => {
     http.verify();
   });
 
-  it('selects all purchasable lines and updates the selected total when the buyer deselects one', () => {
-    const fixture = openCart();
-    const page = fixture.componentInstance;
+  it('carries only selected items to checkout and back with clean URLs', async () => {
+    const harness = await RouterTestingHarness.create();
+    const page = await harness.navigateByUrl('/shop/cart', CartPage);
     expect(page.selectedIds()).toEqual(['keyboard', 'mouse']);
     expect(page.total()).toBe(26.33);
-    expect(fixture.nativeElement.textContent).toContain('removed from the catalog');
-    const view: HTMLElement = fixture.nativeElement;
+    expect(harness.routeNativeElement?.textContent).toContain('removed from the catalog');
+    const view = harness.routeNativeElement!;
     expect(view.querySelector('.line-total')?.textContent?.replace(/\s/g, '')).toBe('MAD25.10');
     const selection = view.querySelector<HTMLInputElement>('input[type=checkbox]');
     selection!.click();
-    fixture.detectChanges();
+    harness.detectChanges();
 
     expect(page.selectedIds()).toEqual(['mouse']);
     expect(page.total()).toBe(1.23);
-    expect(fixture.nativeElement.querySelector('a[href="/shop/checkout?item=mouse"]')).not.toBeNull();
+    const checkoutLink = view.querySelector<HTMLAnchorElement>('a.checkout-action')!;
+    expect(checkoutLink.getAttribute('href')).toBe('/shop/checkout');
+    checkoutLink.click();
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    expect(TestBed.inject(Router).url).toBe('/shop/checkout');
+    expect(harness.routeNativeElement?.querySelectorAll('.review-line').length).toBe(1);
+    expect(harness.routeNativeElement?.querySelector('.review-line')?.textContent).toContain('Mouse');
+
+    const backLink = harness.routeNativeElement!.querySelector<HTMLAnchorElement>('.cart-toolbar a')!;
+    expect(backLink.getAttribute('href')).toBe('/shop/cart');
+    backLink.click();
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    expect(TestBed.inject(Router).url).toBe('/shop/cart');
+    expect(harness.routeNativeElement!.querySelector<HTMLInputElement>('[aria-label="Select Mouse for checkout"]')?.checked)
+      .toBeTrue();
+    expect(harness.routeNativeElement!.querySelector<HTMLInputElement>('[aria-label="Select Keyboard for checkout"]')?.checked)
+      .toBeFalse();
   });
 
   it('saves a stepper change and reads the persisted quantity when a new page opens', () => {
@@ -215,23 +233,6 @@ describe('Shopping cart', () => {
     fixture.componentInstance.load();
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Keyboard');
-  });
-
-  it('reviews only the chosen items that remain available in the current cart', () => {
-    params = convertToParamMap({ item: ['mouse', 'missing', 'other-buyer-product'] });
-    api.getCart.and.returnValue(of({ ...fullCart, items: [keyboard, { ...mouse, mediaIds: ['front'] }, missing] }));
-    const fixture = TestBed.createComponent(CheckoutReview);
-    fixture.detectChanges();
-
-    expect(fixture.componentInstance.items().map((line) => line.productId)).toEqual(['mouse']);
-    expect(fixture.componentInstance.total()).toBe(1.23);
-    expect(fixture.nativeElement.textContent).toContain('Some selected items are no longer available.');
-    const view: HTMLElement = fixture.nativeElement;
-    expect(view.querySelector('.review-line .item-info strong')?.textContent?.trim()).toBe('Mouse');
-    expect(view.querySelector('.review-line img')).toBeNull();
-    TestBed.inject(HttpTestingController).expectNone('/media/images/mouse');
-    expect(view.querySelector('.review-line .secondary')?.textContent?.trim()).toContain('1 ×');
-    expect(view.querySelector('.cart-toolbar a')?.getAttribute('href')).toContain('/shop/cart?item=mouse');
   });
 
   function openCart(): ComponentFixture<CartPage> {

@@ -1,0 +1,88 @@
+<div class="cart-shell">
+  <header class="cart-page-heading">
+    <h1>Checkout review</h1>
+    <div class="cart-toolbar">
+      <a matButton="outlined" routerLink="/shop/cart" [state]="{ selectedProductIds }">
+        <mat-icon aria-hidden="true">arrow_back</mat-icon>Back to cart
+      </a>
+    </div>
+  </header>
+  @if (loading()) {
+    <output>Checking current prices and stock…</output>
+  } @else if (error()) {
+    <div class="notice" role="alert">
+      <p>{{ error() }}</p>
+      <button mat-button type="button" (click)="load()">Try again</button>
+    </div>
+  } @else if (created(); as result) {
+    <section class="panel summary cart-summary" aria-labelledby="checkout-confirmation">
+      <h2 id="checkout-confirmation">{{ result.message }}</h2>
+    </section>
+  } @else if (cart()) {
+    @if (recovering()) {
+      <p class="notice">Re-enter your address and confirm to check the result of your previous attempt.</p>
+    } @else if (hasUnavailableSelection()) {
+      <div class="notice" role="alert">
+        <p>Review your cart to update these items.</p>
+        <ul>
+          @for (issue of selectionIssues(); track issue.productId) {
+            <li><strong>{{ issue.productName ?? issue.productId }}</strong> · {{ issue.message }}</li>
+          }
+        </ul>
+      </div>
+    }
+    @if (items().length === 0 && !recovering() && !submitError()) {
+      <p class="panel empty">There are no available items selected for checkout.</p>
+    } @else {
+      <div class="cart-layout">
+        <ul class="items" aria-label="Selected items">
+          @for (line of items(); track line.productId) {
+            <li class="panel review-line">
+              <div class="item-info">
+                <strong>{{ line.productName }}</strong>
+                <p class="secondary">{{ line.quantity }} × {{ line.unitPrice | currency:'MAD':'code' }}</p>
+              </div>
+              <strong class="line-total">{{ line.quantityTotalPrice | currency:'MAD':'code' }}</strong>
+            </li>
+          }
+        </ul>
+        <aside class="panel summary cart-summary">
+          <h2>Summary</h2>
+          <div class="summary-row selected-total">
+            <span>Selected total</span><strong>{{ total() | currency:'MAD':'code' }}</strong>
+          </div>
+          <div class="summary-row payment-total">
+            <span>Total to pay on delivery</span><strong>{{ amountToPay() | currency:'MAD':'code' }}</strong>
+          </div>
+          <form class="checkout-form" (submit)="confirm($event)">
+            <label for="delivery-address">Delivery address</label>
+            <textarea #deliveryAddress id="delivery-address" name="deliveryAddress" rows="3" required
+              autocomplete="street-address" [value]="address()" [readOnly]="submitting()"
+              (input)="updateAddress(deliveryAddress.value)"></textarea>
+            <label class="payment-option">
+              <input #payment type="checkbox" name="payOnDelivery" required [checked]="payOnDelivery()"
+                [disabled]="submitting()" (change)="payOnDelivery.set(payment.checked)" />
+              Pay on Delivery
+            </label>
+            @if (submitError()) {
+              <div class="notice" role="alert">
+                <p>{{ submitError() }}</p>
+                @if (issues().length) {
+                  <ul>
+                    @for (issue of issues(); track issue.productId) {
+                      <li><strong>{{ issue.productName ?? issue.productId }}</strong> · {{ issue.message }}</li>
+                    }
+                  </ul>
+                }
+              </div>
+            }
+            <output class="notice">{{ message() }}</output>
+            <button matButton="filled" type="submit" [disabled]="!canConfirm()">
+              {{ submitting() ? 'Placing orders…' : 'Confirm Pay on Delivery' }}
+            </button>
+          </form>
+        </aside>
+      </div>
+    }
+  }
+</div>
