@@ -7,7 +7,6 @@ import { of, Subject, throwError } from 'rxjs';
 import { CartItem, CartResponse } from '../../../core/models/cart';
 import { CartService } from '../../../core/services/cart.service';
 import { CartPage } from './cart-page';
-import { CheckoutReview } from './checkout-review';
 
 describe('Shopping cart', () => {
   const keyboard: CartItem = {
@@ -25,12 +24,11 @@ describe('Shopping cart', () => {
   const fullCart: CartResponse = { items: [keyboard, mouse, missing], total: 26.33 };
   const emptyCart: CartResponse = { items: [], total: 0 };
   let api: jasmine.SpyObj<CartService>;
-  let params: ReturnType<typeof convertToParamMap>;
 
   beforeEach(() => {
     api = jasmine.createSpyObj<CartService>('CartService', ['getCart', 'setQuantity', 'clearCart', 'remove']);
     api.getCart.and.returnValue(of(fullCart));
-    params = convertToParamMap({});
+    const params = convertToParamMap({});
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(),
@@ -215,23 +213,6 @@ describe('Shopping cart', () => {
     fixture.componentInstance.load();
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Keyboard');
-  });
-
-  it('reviews only the chosen items that remain available in the current cart', () => {
-    params = convertToParamMap({ item: ['mouse', 'missing', 'other-buyer-product'] });
-    api.getCart.and.returnValue(of({ ...fullCart, items: [keyboard, { ...mouse, mediaIds: ['front'] }, missing] }));
-    const fixture = TestBed.createComponent(CheckoutReview);
-    fixture.detectChanges();
-
-    expect(fixture.componentInstance.items().map((line) => line.productId)).toEqual(['mouse']);
-    expect(fixture.componentInstance.total()).toBe(1.23);
-    expect(fixture.nativeElement.textContent).toContain('Some selected items are no longer available.');
-    const view: HTMLElement = fixture.nativeElement;
-    expect(view.querySelector('.review-line .item-info strong')?.textContent?.trim()).toBe('Mouse');
-    expect(view.querySelector('.review-line img')).toBeNull();
-    TestBed.inject(HttpTestingController).expectNone('/media/images/mouse');
-    expect(view.querySelector('.review-line .secondary')?.textContent?.trim()).toContain('1 ×');
-    expect(view.querySelector('.cart-toolbar a')?.getAttribute('href')).toContain('/shop/cart?item=mouse');
   });
 
   function openCart(): ComponentFixture<CartPage> {

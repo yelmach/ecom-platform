@@ -38,6 +38,26 @@
           <div class="summary-row selected-total">
             <span>Selected total</span><strong>{{ total() | currency:'MAD':'code' }}</strong>
           </div>
+          @if (confirmation()) {
+            <output>{{ confirmation() }}</output>
+          } @else {
+            <form class="checkout-form" [formGroup]="checkoutForm" (ngSubmit)="confirmOrder()">
+              <mat-form-field appearance="outline">
+                <mat-label id="delivery-address-label">Delivery address</mat-label>
+                <textarea matInput id="delivery-address" formControlName="deliveryAddress" rows="4"
+                  autocomplete="shipping street-address" aria-labelledby="delivery-address-label" required></textarea>
+                <mat-error>Enter your delivery address.</mat-error>
+              </mat-form-field>
+              <mat-checkbox formControlName="payOnDelivery" required>Pay on Delivery</mat-checkbox>
+              @if (submitError()) {
+                <div class="notice" role="alert">{{ submitError() }}</div>
+              }
+              <button matButton="filled" type="submit"
+                [disabled]="checkoutForm.invalid || submitting() || hasUnavailableSelection()">
+                {{ submitting() ? 'Submitting…' : 'Confirm order' }}
+              </button>
+            </form>
+          }
         </aside>
       </div>
     }
