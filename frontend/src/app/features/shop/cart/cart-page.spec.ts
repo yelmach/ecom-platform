@@ -1,11 +1,14 @@
+import { Location } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
-import { of, Subject, throwError } from 'rxjs';
+import { NavigationEnd, provideRouter, Router } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { filter, firstValueFrom, of, Subject, throwError } from 'rxjs';
 
 import { CartItem, CartResponse } from '../../../core/models/cart';
 import { CartService } from '../../../core/services/cart.service';
+import { CheckoutReview } from '../checkout/checkout-review';
 import { CartPage } from './cart-page';
 
 describe('Shopping cart', () => {
@@ -28,17 +31,15 @@ describe('Shopping cart', () => {
   beforeEach(() => {
     api = jasmine.createSpyObj<CartService>('CartService', ['getCart', 'setQuantity', 'clearCart', 'remove']);
     api.getCart.and.returnValue(of(fullCart));
-    const params = convertToParamMap({});
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
-        provideRouter([]),
+        provideRouter([
+          { path: 'shop/cart', component: CartPage },
+          { path: 'shop/checkout', component: CheckoutReview },
+        ]),
         { provide: CartService, useValue: api },
-        {
-          provide: ActivatedRoute,
-          useFactory: () => ({ snapshot: { queryParamMap: params }, queryParamMap: of(params) }),
-        },
       ],
     });
   });
@@ -80,21 +81,49 @@ describe('Shopping cart', () => {
     http.verify();
   });
 
-  it('selects all purchasable lines and updates the selected total when the buyer deselects one', () => {
-    const fixture = openCart();
-    const page = fixture.componentInstance;
+  it('updates the selected total and preserves the selection in history with clean URLs', async () => {
+    const router = TestBed.inject(Router);
+    const location = TestBed.inject(Location);
+    router.setUpLocationChangeListener();
+    const harness = await RouterTestingHarness.create();
+    const page = await harness.navigateByUrl('/shop/cart', CartPage);
     expect(page.selectedIds()).toEqual(['keyboard', 'mouse']);
     expect(page.total()).toBe(26.33);
-    expect(fixture.nativeElement.textContent).toContain('removed from the catalog');
-    const view: HTMLElement = fixture.nativeElement;
+    const view = harness.routeNativeElement!;
+    expect(view.textContent).toContain('removed from the catalog');
     expect(view.querySelector('.line-total')?.textContent?.replace(/\s/g, '')).toBe('MAD25.10');
     const selection = view.querySelector<HTMLInputElement>('input[type=checkbox]');
     selection!.click();
-    fixture.detectChanges();
+    harness.detectChanges();
 
     expect(page.selectedIds()).toEqual(['mouse']);
     expect(page.total()).toBe(1.23);
-    expect(fixture.nativeElement.querySelector('a[href="/shop/checkout?item=mouse"]')).not.toBeNull();
+    const checkoutLink = view.querySelector<HTMLAnchorElement>('a[href="/shop/checkout"]')!;
+    await navigate(() => checkoutLink.click());
+    expect(location.path()).toBe('/shop/checkout');
+    expect(location.getState()).toEqual(jasmine.objectContaining({ selectedProductIds: ['mouse'] }));
+    expect(harness.routeNativeElement?.querySelector('.review-line strong')?.textContent).toBe('Mouse');
+
+    await navigate(() => location.back());
+    expect(location.path()).toBe('/shop/cart');
+    expect((harness.routeDebugElement?.componentInstance as CartPage).selectedIds()).toEqual(['mouse']);
+
+    await navigate(() => location.forward());
+    expect(location.path()).toBe('/shop/checkout');
+    expect((harness.routeDebugElement?.componentInstance as CheckoutReview).items().map((item) => item.productId))
+      .toEqual(['mouse']);
+
+    const cartLink = harness.routeNativeElement!.querySelector<HTMLAnchorElement>('a[href="/shop/cart"]')!;
+    await navigate(() => cartLink.click());
+    expect(location.path()).toBe('/shop/cart');
+    expect((harness.routeDebugElement?.componentInstance as CartPage).selectedIds()).toEqual(['mouse']);
+
+    async function navigate(action: () => void): Promise<void> {
+      const navigation = firstValueFrom(router.events.pipe(filter((event) => event instanceof NavigationEnd)));
+      action();
+      await navigation;
+      harness.detectChanges();
+    }
   });
 
   it('saves a stepper change and reads the persisted quantity when a new page opens', () => {

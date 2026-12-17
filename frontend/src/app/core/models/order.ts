@@ -1,9 +1,22 @@
 export interface CreateOrderRequest {
-  items: { productId: string; quantity: number }[];
+  items: { productId: string; quantity: number; reviewedUnitPrice: number }[];
   deliveryAddress: string;
   paymentMethod: 'PAY_ON_DELIVERY';
 }
 
 export interface CreateOrderResponse {
-  message: string;
+  items: {
+    productId: string;
+    productName: string;
+    quantity: number;
+    unitPrice: number;
+    quantityTotalPrice: number;
+  }[];
+  totalAmount: number;
+  deliveryAddress: string;
+  paymentMethod: 'PAY_ON_DELIVERY';
+}
+
+export interface CheckoutConflictDetails {
+  items: { productId: string; message: string; currentUnitPrice: number | null }[];
 }
