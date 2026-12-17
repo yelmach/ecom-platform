@@ -86,11 +86,21 @@ describe('Checkout review', () => {
     const http = TestBed.inject(HttpTestingController);
     const request = http.expectOne({ method: 'POST', url: '/orders' });
     expect(request.request.body).toEqual({
+      checkoutId: jasmine.stringMatching(/^[\da-f-]{36}$/),
       items: [{ productId: 'mouse', quantity: 1, reviewedUnitPrice: 1.23 }],
       deliveryAddress: '12 Example Street\nApartment 4',
       paymentMethod: 'PAY_ON_DELIVERY',
     });
-    request.flush({
+    expect(TestBed.inject(Location).getState()).toEqual(jasmine.objectContaining({
+      selectedProductIds: ['mouse'], checkoutId: request.request.body.checkoutId,
+    }));
+    request.error(new ProgressEvent('error'));
+    fixture.detectChanges();
+    expect(confirm.disabled).toBeFalse();
+    confirm.click();
+    const retry = http.expectOne({ method: 'POST', url: '/orders' });
+    expect(retry.request.body).toEqual(request.request.body);
+    retry.flush({
       items: [{ productId: 'mouse', productName: 'Mouse', quantity: 1, unitPrice: 1.23, quantityTotalPrice: 1.23 }],
       totalAmount: 1.23,
       deliveryAddress: '12 Example Street\nApartment 4',

@@ -39,15 +39,33 @@ public class CartHelper {
     }
 
     public List<Item> buildCartLines(List<CartItem> items) {
-        if (items.isEmpty()) {
-            return List.of();
-        }
-
-        List<String> productIds = items.stream().map(CartItem::getProductId).distinct().toList();
-        Map<String, ProductDetails> productsById = products.findAll(productIds);
+        Map<String, ProductDetails> productsById = findProducts(items);
         return items.stream()
                 .map(item -> buildCartLine(item, productsById.get(item.getProductId())))
                 .toList();
+    }
+
+    public Map<String, ProductDetails> findProducts(List<CartItem> items) {
+        if (items.isEmpty()) {
+            return Map.of();
+        }
+        List<String> productIds = items.stream().map(CartItem::getProductId).distinct().toList();
+        return products.findAll(productIds);
+    }
+
+    public Availability availability(int requestedQuantity, ProductDetails product) {
+        if (product == null) {
+            return Availability.DELETED;
+        }
+        int availableQuantity = product.availableQuantity();
+        if (availableQuantity == 0) {
+            return Availability.OUT_OF_STOCK;
+        }
+        return requestedQuantity > availableQuantity ? Availability.INSUFFICIENT_STOCK : Availability.AVAILABLE;
+    }
+
+    public BigDecimal unitPrice(ProductDetails product) {
+        return product.price().setScale(2, RoundingMode.HALF_UP);
     }
 
     private Item buildCartLine(CartItem item, ProductDetails product) {
@@ -55,18 +73,9 @@ public class CartHelper {
             return new Item(item.getProductId(), null, List.of(), item.getQuantity(), 0, null, null,
                     Availability.DELETED);
         }
-
-        int availableQuantity = product.availableQuantity();
-        BigDecimal price = product.price().setScale(2, RoundingMode.HALF_UP);
-        Availability availability = Availability.AVAILABLE;
-        if (availableQuantity == 0) {
-            availability = Availability.OUT_OF_STOCK;
-        } else if (item.getQuantity() > availableQuantity) {
-            availability = Availability.INSUFFICIENT_STOCK;
-        }
+        BigDecimal price = unitPrice(product);
         BigDecimal quantityTotalPrice = price.multiply(BigDecimal.valueOf(item.getQuantity()));
-        return new Item(item.getProductId(), product.name(), product.mediaIds(), item.getQuantity(), availableQuantity,
-                price,
-                quantityTotalPrice, availability);
+        return new Item(item.getProductId(), product.name(), product.mediaIds(), item.getQuantity(),
+                product.availableQuantity(), price, quantityTotalPrice, availability(item.getQuantity(), product));
     }
 }

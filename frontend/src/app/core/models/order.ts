@@ -1,4 +1,5 @@
 export interface CreateOrderRequest {
+  checkoutId: string;
   items: { productId: string; quantity: number; reviewedUnitPrice: number }[];
   deliveryAddress: string;
   paymentMethod: 'PAY_ON_DELIVERY';

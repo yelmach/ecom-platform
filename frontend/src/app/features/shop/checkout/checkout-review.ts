@@ -24,7 +24,8 @@ import { OrderService } from '../../../core/services/order.service';
 export class CheckoutReview implements OnInit {
   private readonly cartService = inject(CartService);
   private readonly orderService = inject(OrderService);
-  private readonly selectedIds = readSelectedProductIds(inject(Location).getState());
+  private readonly location = inject(Location);
+  private readonly selectedIds = readSelectedProductIds(this.location.getState());
   private readonly requested = new Set(this.selectedIds);
 
   readonly cart = signal<CartResponse | null>(null);
@@ -82,12 +83,19 @@ export class CheckoutReview implements OnInit {
   confirmOrder(): void {
     const items = this.items();
     if (this.checkoutForm.invalid || this.loading() || this.error() || this.submitting()
-        || this.confirmation() || this.conflict() || this.hasUnavailableSelection() || items.length === 0) {
+      || this.confirmation() || this.conflict() || this.hasUnavailableSelection() || items.length === 0) {
       return;
     }
+    const state = this.location.getState() as { checkoutId?: unknown } | null;
+    const savedCheckoutId = state?.checkoutId;
+    const checkoutId =
+      typeof savedCheckoutId === 'string' && savedCheckoutId.trim().length > 0
+        ? savedCheckoutId
+        : crypto.randomUUID();
     this.submitError.set('');
     this.submitting.set(true);
     this.orderService.createOrder({
+      checkoutId,
       items: items.map(({ productId, quantity, unitPrice }) => ({ productId, quantity, reviewedUnitPrice: unitPrice })),
       deliveryAddress: this.checkoutForm.controls.deliveryAddress.value.trim(),
       paymentMethod: 'PAY_ON_DELIVERY',
