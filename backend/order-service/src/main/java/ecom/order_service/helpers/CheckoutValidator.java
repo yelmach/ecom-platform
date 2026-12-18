@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
 import ecom.order_service.dto.request.CreateOrderRequest.Item;
@@ -22,13 +23,17 @@ import ecom.order_service.repository.CartRepository;
 import ecom.order_service.service.CartProductClient;
 import lombok.RequiredArgsConstructor;
 
+@Component
 @RequiredArgsConstructor
 public class CheckoutValidator {
     private final CartHelper cartHelper;
     private final CartProductClient products;
     private final CartRepository cartRepository;
 
-    public Map<String, List<OrderItem>> validateAndGroupItems(String buyerId, List<Item> requestedItems) {
+    public record ValidatedCheckout(Map<String, List<OrderItem>> itemsBySeller, List<CartItem> purchasedItems) {
+    }
+
+    public ValidatedCheckout validateAndGroupItems(String buyerId, List<Item> requestedItems) {
         List<ItemIssue> issues = new ArrayList<>();
 
         Map<String, Item> selected = new LinkedHashMap<>();
@@ -54,11 +59,11 @@ public class CheckoutValidator {
         if (!issues.isEmpty()) {
             throw new CheckoutConflictException("Review your cart and confirm again.", issues);
         }
-        return itemsBySeller;
+        return new ValidatedCheckout(itemsBySeller, verifiedItems);
     }
 
-    private void validateAndAddItem(CartItem item, Item selectedItems,
-            Map<String, ProductDetails> catalog, List<ItemIssue> issues,
+    private void validateAndAddItem(CartItem item, Item selectedItems, Map<String, ProductDetails> catalog,
+            List<ItemIssue> issues,
             Map<String, List<OrderItem>> itemsBySeller) {
 
         String productId = item.getProductId();

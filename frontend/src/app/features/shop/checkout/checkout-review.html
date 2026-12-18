@@ -16,14 +16,34 @@
     </div>
   } @else if (cart()) {
     @if (hasUnavailableSelection()) {
-      <p class="notice" role="alert">Some selected items are no longer available. Review your cart to update your selection.</p>
+      <div class="notice" role="alert">
+        <p>Review your cart to resolve these checkout issues.</p>
+        <ul>
+          @for (line of unavailableItems(); track line.productId) {
+            <li>
+              <strong>{{ line.productName ?? 'Selected product' }}</strong>
+              @switch (line.availability) {
+                @case ('INSUFFICIENT_STOCK') {
+                  <span> — Only {{ line.availableQuantity }} in stock. Your cart quantity is {{ line.quantity }}.</span>
+                }
+                @case ('OUT_OF_STOCK') { <span> — This product is out of stock.</span> }
+                @case ('DELETED') { <span> — This product was removed from the catalog.</span> }
+                @default { <span> — The current price is unavailable.</span> }
+              }
+            </li>
+          }
+          @if (hasMissingCartItems()) {
+            <li>One or more selected items are no longer in your cart.</li>
+          }
+        </ul>
+      </div>
     }
     @if (items().length === 0) {
       <p class="panel empty">There are no available items selected for checkout.</p>
     } @else {
       <div class="cart-layout">
         <ul class="items" aria-label="Selected items">
-          @for (line of displayItems(); track line.productId) {
+          @for (line of items(); track line.productId) {
             <li class="panel review-line">
               <div class="item-info">
                 <strong>{{ line.productName }}</strong>
@@ -48,38 +68,29 @@
           <div class="summary-row selected-total">
             <span>Selected total</span><strong>{{ total() | currency:'MAD':'code' }}</strong>
           </div>
-          @if (confirmation(); as order) {
-            <output>Order request received successfully.</output>
-            <div>
-              <strong>Delivery address</strong>
-              <p class="secondary">{{ order.deliveryAddress }}</p>
-            </div>
-            <div>Pay on Delivery</div>
-          } @else {
-            <form class="checkout-form" [formGroup]="checkoutForm" (ngSubmit)="confirmOrder()">
-              <mat-form-field appearance="outline">
-                <mat-label id="delivery-address-label">Delivery address</mat-label>
-                <textarea matInput id="delivery-address" formControlName="deliveryAddress" rows="4"
-                  autocomplete="shipping street-address" aria-labelledby="delivery-address-label" required></textarea>
-                <mat-error>Enter a delivery address of at least 12 characters.</mat-error>
-              </mat-form-field>
-              <mat-checkbox formControlName="payOnDelivery" required>Pay on Delivery</mat-checkbox>
-              @if (submitError()) {
-                <div class="notice" role="alert">
-                  <p>{{ submitError() }}</p>
-                  @if (conflict()) {
-                    <a matButton="outlined" routerLink="/shop/cart" [state]="cartHistoryState">
-                      Review cart
-                    </a>
-                  }
-                </div>
-              }
-              <button matButton="filled" type="submit"
-                [disabled]="checkoutForm.invalid || submitting() || conflict() !== null || hasUnavailableSelection()">
-                {{ submitting() ? 'Submitting…' : 'Confirm order' }}
-              </button>
-            </form>
-          }
+          <form class="checkout-form" [formGroup]="checkoutForm" (ngSubmit)="confirmOrder()">
+            <mat-form-field appearance="outline">
+              <mat-label id="delivery-address-label">Delivery address</mat-label>
+              <textarea matInput id="delivery-address" formControlName="deliveryAddress" rows="4"
+                autocomplete="shipping street-address" aria-labelledby="delivery-address-label" required></textarea>
+              <mat-error>Enter a delivery address of at least 12 characters.</mat-error>
+            </mat-form-field>
+            <mat-checkbox formControlName="payOnDelivery" required>Pay on Delivery</mat-checkbox>
+            @if (submitError()) {
+              <div class="notice" role="alert">
+                <p>{{ submitError() }}</p>
+                @if (conflict()) {
+                  <a matButton="outlined" routerLink="/shop/cart" [state]="cartHistoryState">
+                    Review cart
+                  </a>
+                }
+              </div>
+            }
+            <button matButton="filled" type="submit"
+              [disabled]="checkoutForm.invalid || submitting() || completed() || conflict() !== null || hasUnavailableSelection()">
+              {{ submitting() ? 'Submitting…' : 'Confirm order' }}
+            </button>
+          </form>
         </aside>
       </div>
     }

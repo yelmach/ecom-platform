@@ -2,7 +2,7 @@ import { Location } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { of } from 'rxjs';
 
 import { CartItem, CartResponse } from '../../../core/models/cart';
@@ -46,7 +46,9 @@ describe('Checkout review', () => {
 
     expect(fixture.componentInstance.items().map((line) => line.productId)).toEqual(['mouse']);
     expect(fixture.componentInstance.total()).toBe(1.23);
-    expect(fixture.nativeElement.textContent).toContain('Some selected items are no longer available.');
+    expect(fixture.nativeElement.textContent).toContain('Review your cart to resolve these checkout issues.');
+    expect(fixture.nativeElement.textContent).toContain('This product was removed from the catalog.');
+    expect(fixture.nativeElement.textContent).toContain('One or more selected items are no longer in your cart.');
     const view: HTMLElement = fixture.nativeElement;
     expect(view.querySelector('.review-line .item-info strong')?.textContent?.trim()).toBe('Mouse');
     expect(view.querySelector('.review-line img')).toBeNull();
@@ -55,8 +57,32 @@ describe('Checkout review', () => {
     expect(view.querySelector('.cart-toolbar a')?.getAttribute('href')).toBe('/shop/cart');
   });
 
-  it('submits only the selected items and confirms receipt after the API responds', () => {
+  it('shows the stock issue for each selected item when availability changes before checkout', () => {
+    setHistorySelection(['keyboard', 'mouse']);
+    api.getCart.and.returnValue(of({
+      items: [
+        { ...keyboard, availableQuantity: 1, availability: 'INSUFFICIENT_STOCK' },
+        { ...mouse, availableQuantity: 0, availability: 'OUT_OF_STOCK' },
+        missing,
+      ],
+      total: 0,
+    }));
+    const fixture = TestBed.createComponent(CheckoutReview);
+    fixture.detectChanges();
+
+    const view: HTMLElement = fixture.nativeElement;
+    const [keyboardIssue, mouseIssue] = view.querySelectorAll('[role="alert"] li');
+    expect(keyboardIssue.textContent).toContain('Keyboard');
+    expect(keyboardIssue.textContent).toContain('Only 1 in stock. Your cart quantity is 2.');
+    expect(mouseIssue.textContent).toContain('Mouse');
+    expect(mouseIssue.textContent).toContain('This product is out of stock.');
+    expect(view.textContent).not.toContain('removed from the catalog');
+    expect(view.querySelector('button[type="submit"]')).toBeNull();
+  });
+
+  it('submits only the selected items and navigates to confirmation after success', () => {
     setHistorySelection(['mouse']);
+    const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
     const fixture = TestBed.createComponent(CheckoutReview);
     fixture.detectChanges();
     const view: HTMLElement = fixture.nativeElement;
@@ -84,7 +110,7 @@ describe('Checkout review', () => {
     expect(confirm.disabled).toBeTrue();
 
     const http = TestBed.inject(HttpTestingController);
-    const request = http.expectOne({ method: 'POST', url: '/orders' });
+    const request = http.expectOne({ method: 'POST', url: '/orders/checkout' });
     expect(request.request.body).toEqual({
       checkoutId: jasmine.stringMatching(/^[\da-f-]{36}$/),
       items: [{ productId: 'mouse', quantity: 1, reviewedUnitPrice: 1.23 }],
@@ -98,16 +124,21 @@ describe('Checkout review', () => {
     fixture.detectChanges();
     expect(confirm.disabled).toBeFalse();
     confirm.click();
-    const retry = http.expectOne({ method: 'POST', url: '/orders' });
+    const retry = http.expectOne({ method: 'POST', url: '/orders/checkout' });
     expect(retry.request.body).toEqual(request.request.body);
     retry.flush({
       items: [{ productId: 'mouse', productName: 'Mouse', quantity: 1, unitPrice: 1.23, quantityTotalPrice: 1.23 }],
       totalAmount: 1.23,
       deliveryAddress: '12 Example Street\nApartment 4',
       paymentMethod: 'PAY_ON_DELIVERY',
+      cartCleanupFailed: false,
+      orders: [],
     });
     fixture.detectChanges();
-    expect(view.querySelector('output')?.textContent).toContain('Order request received successfully.');
+    expect(navigate).toHaveBeenCalledOnceWith(['/shop/orders'], {
+      replaceUrl: true,
+      state: { checkoutId: request.request.body.checkoutId, cartCleanupFailed: false },
+    });
     http.verify();
   });
 
@@ -122,7 +153,7 @@ describe('Checkout review', () => {
     const confirm = view.querySelector<HTMLButtonElement>('button[type="submit"]')!;
     confirm.click();
     const http = TestBed.inject(HttpTestingController);
-    http.expectOne({ method: 'POST', url: '/orders' }).flush({
+    http.expectOne({ method: 'POST', url: '/orders/checkout' }).flush({
       message: 'Review your cart and confirm again.',
       details: {
         items: [
@@ -136,18 +167,18 @@ describe('Checkout review', () => {
 
     const [keyboardRow, mouseRow] = view.querySelectorAll('.review-line');
     expect(keyboardRow.textContent).toContain('This item was removed from your cart.');
-    expect(keyboardRow.querySelectorAll('.unavailable').length).toBe(1);
+    expect(keyboardRow.querySelectorAll('.unavailable')).toHaveSize(1);
     expect(mouseRow.textContent).toContain('This product is out of stock.');
     expect(mouseRow.textContent).toContain('The unit price changed.');
     expect(mouseRow.textContent?.replace(/\s/g, '')).toContain('MAD2.50');
-    expect(mouseRow.querySelectorAll('.unavailable').length).toBe(2);
+    expect(mouseRow.querySelectorAll('.unavailable')).toHaveSize(2);
 
     const alert = view.querySelector('[role="alert"]')!;
     expect(alert.textContent).toContain('Review your cart and confirm again.');
     expect(alert.querySelector('a')?.getAttribute('href')).toBe('/shop/cart');
     expect(confirm.disabled).toBeTrue();
     fixture.componentInstance.confirmOrder();
-    http.expectNone('/orders');
+    http.expectNone('/orders/checkout');
     http.verify();
   });
 

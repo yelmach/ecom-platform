@@ -7,11 +7,11 @@ import { MatCheckbox } from '@angular/material/checkbox';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIcon } from '@angular/material/icon';
 import { MatInput } from '@angular/material/input';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 import { CartService, cartErrorMessage, selectedTotal } from '../../../core/services/cart.service';
 import { CartItem, CartResponse, readSelectedProductIds } from '../../../core/models/cart';
-import { CheckoutConflictDetails, CreateOrderResponse } from '../../../core/models/order';
+import { CheckoutConflictDetails } from '../../../core/models/order';
 import { OrderService } from '../../../core/services/order.service';
 
 @Component({
@@ -25,6 +25,7 @@ export class CheckoutReview implements OnInit {
   private readonly cartService = inject(CartService);
   private readonly orderService = inject(OrderService);
   private readonly location = inject(Location);
+  private readonly router = inject(Router);
   private readonly selectedIds = readSelectedProductIds(this.location.getState());
   private readonly requested = new Set(this.selectedIds);
 
@@ -33,26 +34,32 @@ export class CheckoutReview implements OnInit {
   readonly error = signal('');
   readonly submitting = signal(false);
   readonly submitError = signal('');
-  readonly confirmation = signal<CreateOrderResponse | null>(null);
+  readonly completed = signal(false);
   readonly conflict = signal<CheckoutConflictDetails | null>(null);
   readonly checkoutForm = new FormGroup({
     deliveryAddress: new FormControl('', {
       nonNullable: true,
-      validators: [Validators.required, Validators.pattern(/\S/), Validators.minLength(12)],
+      validators: [(control) => control.value.trim().length >= 12 ? null : { deliveryAddressLength: true }],
     }),
     payOnDelivery: new FormControl(false, {
       nonNullable: true,
       validators: [Validators.requiredTrue],
     }),
   });
+  private readonly selectedCartItems = computed(() =>
+    (this.cart()?.items ?? []).filter((line) => this.requested.has(line.productId)),
+  );
   readonly items = computed(() =>
-    (this.cart()?.items ?? []).filter(
+    this.selectedCartItems().filter(
       (line): line is CartItem & { unitPrice: number } =>
-        line.availability === 'AVAILABLE' && line.unitPrice !== null && this.requested.has(line.productId),
+        line.availability === 'AVAILABLE' && line.unitPrice !== null,
     ),
   );
-  readonly displayItems = computed(() => this.confirmation()?.items ?? this.items());
-  readonly total = computed(() => this.confirmation()?.totalAmount ?? selectedTotal(this.items()));
+  readonly unavailableItems = computed(() =>
+    this.selectedCartItems().filter((line) => line.availability !== 'AVAILABLE' || line.unitPrice === null),
+  );
+  readonly hasMissingCartItems = computed(() => this.requested.size > this.selectedCartItems().length);
+  readonly total = computed(() => selectedTotal(this.items()));
   readonly issuesByProduct = computed(() => {
     const grouped = new Map<string, CheckoutConflictDetails['items']>();
     for (const issue of this.conflict()?.items ?? []) {
@@ -83,7 +90,7 @@ export class CheckoutReview implements OnInit {
   confirmOrder(): void {
     const items = this.items();
     if (this.checkoutForm.invalid || this.loading() || this.error() || this.submitting()
-      || this.confirmation() || this.conflict() || this.hasUnavailableSelection() || items.length === 0) {
+      || this.completed() || this.conflict() || this.hasUnavailableSelection() || items.length === 0) {
       return;
     }
     const state = this.location.getState() as { checkoutId?: unknown } | null;
@@ -92,6 +99,9 @@ export class CheckoutReview implements OnInit {
       typeof savedCheckoutId === 'string' && savedCheckoutId.trim().length > 0
         ? savedCheckoutId
         : crypto.randomUUID();
+    if (checkoutId !== savedCheckoutId) {
+      this.location.replaceState(this.location.path(true), '', { ...state, checkoutId });
+    }
     this.submitError.set('');
     this.submitting.set(true);
     this.orderService.createOrder({
@@ -102,7 +112,13 @@ export class CheckoutReview implements OnInit {
     }).pipe(
       finalize(() => this.submitting.set(false)),
     ).subscribe({
-      next: (response) => this.confirmation.set(response),
+      next: (response) => {
+        this.completed.set(true);
+        void this.router.navigate(['/shop/orders'], {
+          replaceUrl: true,
+          state: { checkoutId, cartCleanupFailed: response.cartCleanupFailed },
+        });
+      },
       error: (error: unknown) => {
         this.submitError.set(cartErrorMessage(error, 'We could not submit your order. Try again.'));
         if (error instanceof HttpErrorResponse && error.status === 409 && Array.isArray(error.error?.details?.items)) {

@@ -8,6 +8,10 @@ export class OrderService {
   private readonly http = inject(HttpClient);
 
   createOrder(request: CreateOrderRequest): Observable<CreateOrderResponse> {
-    return this.http.post<CreateOrderResponse>('/orders', request);
+    return this.http.post<CreateOrderResponse>('/orders/checkout', request);
+  }
+
+  getOrder(checkoutId: string): Observable<CreateOrderResponse> {
+    return this.http.get<CreateOrderResponse>(`/orders`, { params: { checkoutId } });
   }
 }

@@ -31,6 +31,11 @@ export const routes: Routes = [
     canActivate: [buyerGuard],
   },
   {
+    path: 'shop/orders',
+    loadComponent: () => import('./features/shop/order/orderPage').then((m) => m.OrderPage),
+    canActivate: [buyerGuard],
+  },
+  {
     path: 'shop',
     loadComponent: () =>
       import('./features/shop/product-list/product-list').then((m) => m.ProductList),

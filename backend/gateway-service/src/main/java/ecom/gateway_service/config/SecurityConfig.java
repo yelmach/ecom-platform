@@ -39,9 +39,9 @@ public class SecurityConfig {
         return statelessApi(http)
                 .securityMatcher(protectedEndpoints())
                 .authorizeExchange(authorize -> authorize
-                        .pathMatchers(HttpMethod.GET, CART_PATH).hasRole(CLIENT)
+                        .pathMatchers(HttpMethod.GET, CART_PATH, "/orders").hasRole(CLIENT)
                         .pathMatchers(HttpMethod.POST, "/cart/items").hasRole(CLIENT)
-                        .pathMatchers(HttpMethod.POST, "/orders").hasRole(CLIENT)
+                        .pathMatchers(HttpMethod.POST, "/orders/checkout").hasRole(CLIENT)
                         .pathMatchers(HttpMethod.PATCH, CART_PATH_BY_PRODUCTID).hasRole(CLIENT)
                         .pathMatchers(HttpMethod.DELETE, CART_PATH, CART_PATH_BY_PRODUCTID)
                         .hasRole(CLIENT)
@@ -87,11 +87,10 @@ public class SecurityConfig {
 
     private ServerWebExchangeMatcher protectedEndpoints() {
         return new OrServerWebExchangeMatcher(
-                pathMatchers("/orders/**"),
-                pathMatchers(HttpMethod.GET, "/products/me", "/users/me", CART_PATH),
+                pathMatchers(HttpMethod.GET, "/products/me", "/users/me", CART_PATH, "/orders"),
                 pathMatchers(HttpMethod.PATCH, "/users/me", CART_PATH_BY_PRODUCTID),
                 pathMatchers(HttpMethod.POST, PRODUCTS_PATH, "/media/images", "/media/profile",
-                        "/cart/items", "/orders"),
+                        "/cart/items", "/orders/checkout"),
                 pathMatchers(HttpMethod.PUT, PRODUCTS_PATH_PATTERN),
                 pathMatchers(HttpMethod.DELETE, PRODUCTS_PATH_PATTERN, CART_PATH,
                         CART_PATH_BY_PRODUCTID));
