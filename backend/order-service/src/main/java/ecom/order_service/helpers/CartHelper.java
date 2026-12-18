@@ -39,18 +39,14 @@ public class CartHelper {
     }
 
     public List<Item> buildCartLines(List<CartItem> items) {
-        Map<String, ProductDetails> productsById = findProducts(items);
+        if (items.isEmpty()) {
+            return List.of();
+        }
+        List<String> productIds = items.stream().map(CartItem::getProductId).distinct().toList();
+        Map<String, ProductDetails> productsById = products.findAll(productIds);
         return items.stream()
                 .map(item -> buildCartLine(item, productsById.get(item.getProductId())))
                 .toList();
-    }
-
-    public Map<String, ProductDetails> findProducts(List<CartItem> items) {
-        if (items.isEmpty()) {
-            return Map.of();
-        }
-        List<String> productIds = items.stream().map(CartItem::getProductId).distinct().toList();
-        return products.findAll(productIds);
     }
 
     public Availability availability(int requestedQuantity, ProductDetails product) {

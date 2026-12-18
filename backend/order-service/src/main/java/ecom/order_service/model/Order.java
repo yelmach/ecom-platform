@@ -53,12 +53,10 @@ public class Order {
 
     Instant updatedAt;
 
-    public Order(String buyerId, String checkoutId, int checkoutItemCount, List<OrderItem> items,
-            String deliveryAddress, Instant now) {
+    public Order(String buyerId, String checkoutId, List<OrderItem> items, String deliveryAddress, Instant now) {
         this.id = new ObjectId();
         this.buyerId = buyerId;
         this.checkoutId = checkoutId;
-        this.checkoutItemCount = checkoutItemCount;
         this.items = List.copyOf(items);
         this.status = OrderStatus.PENDING;
         this.totalAmount = this.items.stream()

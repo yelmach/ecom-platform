@@ -27,6 +27,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import ecom.order_service.dto.response.ProductDetails;
 import ecom.order_service.exception.GlobalExceptionHandler;
 import ecom.order_service.helpers.CartHelper;
+import ecom.order_service.helpers.CheckoutValidator;
 import ecom.order_service.model.Cart;
 import ecom.order_service.model.CartItem;
 import ecom.order_service.model.Order;
@@ -49,7 +50,7 @@ class OrderControllerTest {
     private final CartProductClient products = mock(CartProductClient.class);
     private final OrderRepository orders = mock(OrderRepository.class);
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(
-            new OrderController(new OrderService(carts, new CartHelper(products), orders, products)))
+            new OrderController(new OrderService(orders, new CheckoutValidator(new CartHelper(products), products, carts))))
             .setControllerAdvice(new GlobalExceptionHandler()).build();
 
     @BeforeEach
@@ -61,11 +62,13 @@ class OrderControllerTest {
     void groupsProductsBySellerAndSavesTheRemainingOrderOnRetry() throws Exception {
         setCart(new CartItem("product-1", 2), new CartItem("mouse", 1), new CartItem("cable", 1),
                 new CartItem("unselected", 1));
-        var mouse = new ProductDetails("mouse", "Mouse", BigDecimal.valueOf(4), 3, List.of(), "seller-2", "mouse");
+        var mouse = new ProductDetails("mouse", "Mouse", BigDecimal.valueOf(4), 3, List.of(), "seller-2",
+                "mouse");
         var ids = List.of("product-1", "mouse", "cable");
         when(products.findAll(ids)).thenReturn(Map.of(
                 "product-1", new ProductDetails("product-1", "Keyboard", new BigDecimal("12.55"), 4,
-                        List.of(), "seller-1", "keyboards"), "mouse", mouse,
+                        List.of(), "seller-1", "keyboards"),
+                "mouse", mouse,
                 "cable", new ProductDetails("cable", "Cable", BigDecimal.valueOf(3), 4,
                         List.of(), "seller-1", "accessories")));
         when(products.findAll(List.of("mouse"))).thenReturn(Map.of("mouse", mouse));
@@ -89,7 +92,8 @@ class OrderControllerTest {
                 """);
 
         mvc.perform(post("/orders").header("X-User-Id", "buyer-1").header("X-User-Role", "CLIENT")
-                .contentType(MediaType.APPLICATION_JSON).content(request)).andExpect(status().isServiceUnavailable());
+                .contentType(MediaType.APPLICATION_JSON).content(request))
+                .andExpect(status().isServiceUnavailable());
         mvc.perform(post("/orders").header("X-User-Id", "buyer-1").header("X-User-Role", "CLIENT")
                 .contentType(MediaType.APPLICATION_JSON).content(request))
                 .andExpect(status().isOk())
@@ -101,7 +105,8 @@ class OrderControllerTest {
             assertThat(order.getCheckoutId()).isEqualTo(CHECKOUT_ID);
             assertThat(order.getDeliveryAddress()).isEqualTo("12 Example Street");
         });
-        assertThat(saved.getFirst().getItems()).extracting(OrderItem::getProductId).containsExactly("product-1", "cable");
+        assertThat(saved.getFirst().getItems()).extracting(OrderItem::getProductId).containsExactly("product-1",
+                "cable");
         assertThat(saved.getLast().getItems()).extracting(OrderItem::getProductId).containsExactly("mouse");
         verify(products).findAll(ids);
         verify(products).findAll(List.of("mouse"));
@@ -111,7 +116,8 @@ class OrderControllerTest {
     void returnsSavedOrderDataBeforeCheckingTheCart() throws Exception {
         Order saved = new Order();
         ReflectionTestUtils.setField(saved, "items", List.of(
-                new OrderItem("product-1", "seller-1", "Saved keyboard", null, 2, new BigDecimal("10.50"))));
+                new OrderItem("product-1", "seller-1", "Saved keyboard", null, 2,
+                        new BigDecimal("10.50"))));
         ReflectionTestUtils.setField(saved, "totalAmount", new BigDecimal("21.00"));
         ReflectionTestUtils.setField(saved, "deliveryAddress", "34 Saved Street");
         when(orders.findByBuyerIdAndCheckoutIdOrderByIdAsc("buyer-1", CHECKOUT_ID)).thenReturn(List.of(saved));
@@ -130,7 +136,8 @@ class OrderControllerTest {
     @Test
     void rejectsInvalidCheckoutIdsBeforeLookingUpOrders() throws Exception {
         mvc.perform(post("/orders").header("X-User-Id", "buyer-1").header("X-User-Role", "CLIENT")
-                .contentType(MediaType.APPLICATION_JSON).content(ORDER_REQUEST.replace(CHECKOUT_ID, "invalid")))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(ORDER_REQUEST.replace(CHECKOUT_ID, "invalid")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.details.checkoutId").isString());
         verifyNoInteractions(orders);
@@ -197,11 +204,14 @@ class OrderControllerTest {
                 .contentType(MediaType.APPLICATION_JSON).content(request))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.details.items.length()").value(4))
-                .andExpect(jsonPath("$.details.items[0].message").value("Cart quantity changed from 2 to 1."))
+                .andExpect(jsonPath("$.details.items[0].message")
+                        .value("Cart quantity changed from 2 to 1."))
                 .andExpect(jsonPath("$.details.items[1].productId").value("removed"))
-                .andExpect(jsonPath("$.details.items[1].message").value("This item was removed from your cart."))
+                .andExpect(jsonPath("$.details.items[1].message")
+                        .value("This item was removed from your cart."))
                 .andExpect(jsonPath("$.details.items[2].productId").value("product-1"))
-                .andExpect(jsonPath("$.details.items[2].message").value("This product is out of stock."))
+                .andExpect(jsonPath("$.details.items[2].message")
+                        .value("This product is out of stock."))
                 .andExpect(jsonPath("$.details.items[3].productId").value("product-1"))
                 .andExpect(jsonPath("$.details.items[3].message").value("The unit price changed."))
                 .andExpect(jsonPath("$.details.items[3].currentUnitPrice").value(15));
@@ -216,15 +226,21 @@ class OrderControllerTest {
                           {"productId":"empty","quantity":1,"reviewedUnitPrice":5},
                           {"productId":"low","quantity":2,"reviewedUnitPrice":5}],
                  "deliveryAddress":"12 Example Street","paymentMethod":"PAY_ON_DELIVERY"}
-                """.formatted(CHECKOUT_ID);
+                """
+                .formatted(CHECKOUT_ID);
         when(products.findAll(List.of("product-1", "empty", "low"))).thenReturn(Map.of(
-                "empty", new ProductDetails("empty", "Empty", BigDecimal.valueOf(5), 0, List.of(), "seller-1", null),
-                "low", new ProductDetails("low", "Low", BigDecimal.valueOf(5), 1, List.of(), "seller-1", null)));
+                "empty",
+                new ProductDetails("empty", "Empty", BigDecimal.valueOf(5), 0, List.of(), "seller-1",
+                        null),
+                "low", new ProductDetails("low", "Low", BigDecimal.valueOf(5), 1, List.of(), "seller-1",
+                        null)));
         mvc.perform(post("/orders").header("X-User-Id", "buyer-1").header("X-User-Role", "CLIENT")
                 .contentType(MediaType.APPLICATION_JSON).content(request))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.details.items[0].message").value("This product was removed from the catalog."))
-                .andExpect(jsonPath("$.details.items[1].message").value("This product is out of stock."))
+                .andExpect(jsonPath("$.details.items[0].message")
+                        .value("This product was removed from the catalog."))
+                .andExpect(jsonPath("$.details.items[1].message")
+                        .value("This product is out of stock."))
                 .andExpect(jsonPath("$.details.items[2].message").value("Only 1 in stock."));
     }
 
@@ -248,6 +264,7 @@ class OrderControllerTest {
 
     private void setProduct(String price, int stock) {
         when(products.findAll(List.of("product-1"))).thenReturn(Map.of("product-1",
-                new ProductDetails("product-1", "Keyboard", new BigDecimal(price), stock, List.of(), "seller-1", null)));
+                new ProductDetails("product-1", "Keyboard", new BigDecimal(price), stock, List.of(),
+                        "seller-1", null)));
     }
 }
