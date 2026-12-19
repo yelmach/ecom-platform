@@ -22,6 +22,7 @@ import ecom.product_service.dto.request.ProductRequest;
 import ecom.product_service.dto.request.ProductSearch;
 import ecom.product_service.dto.request.ProductUpdateRequest;
 import ecom.product_service.dto.response.ProductResponse;
+import ecom.product_service.dto.response.StockDeduction;
 import ecom.product_service.event.ProductEventProducer;
 import ecom.product_service.exception.ProductNotFoundException;
 import ecom.product_service.exception.ProductOwnershipException;
@@ -80,6 +81,34 @@ public class ProductService {
         return productRepository.findAllById(productIds).stream()
                 .map(ProductResponse::fromEntity)
                 .toList();
+    }
+
+    public StockDeduction deductStock(String productId, int quantity) {
+        Query query = Query.query(Criteria.where("id").is(productId).and("quantity").gte(quantity));
+        Update deduction = new Update().inc("quantity", -quantity).set("updatedAt", Instant.now());
+        if (mongoTemplate.updateFirst(query, deduction, Product.class).getMatchedCount() == 1) {
+            return new StockDeduction(true, null);
+        }
+
+        return productRepository.findById(productId)
+                .map(product -> new StockDeduction(false, stockConflictMessage(product.getQuantity(), quantity)))
+                .orElseGet(() -> new StockDeduction(false, "This product was removed from the catalog."));
+    }
+
+    public void restoreStock(String productId, int quantity) {
+        Query query = Query.query(Criteria.where("id").is(productId));
+        mongoTemplate.updateFirst(query, new Update().inc("quantity", quantity).set("updatedAt", Instant.now()),
+                Product.class);
+    }
+
+    private static String stockConflictMessage(Integer available, int requested) {
+        if (available == null || available <= 0) {
+            return "This product is out of stock.";
+        }
+        if (available < requested) {
+            return "Only %d in stock.".formatted(available);
+        }
+        return "Stock changed during checkout. Review your cart and confirm again.";
     }
 
     public ProductResponse createProduct(ProductRequest request, String sellerId) {

@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import ecom.product_service.dto.request.FindProductsRequest;
+import ecom.product_service.dto.request.ChangeStockRequest;
 import ecom.product_service.dto.response.ProductResponse;
 import ecom.product_service.service.ProductService;
 import jakarta.validation.Valid;
@@ -26,6 +27,17 @@ public class InternalProductController {
     @PostMapping("/lookup")
     public List<ProductResponse> findProducts(@Valid @RequestBody FindProductsRequest request) {
         return productService.findProductsByIds(request.productIds());
+    }
+
+    @PostMapping("/{productId}/stock/deduct")
+    public ecom.product_service.dto.response.StockDeduction deductStock(@PathVariable String productId, @Valid @RequestBody ChangeStockRequest request) {
+        return productService.deductStock(productId, request.quantity());
+    }
+
+    @PostMapping("/{productId}/stock/restore")
+    public ResponseEntity<Void> restoreStock(@PathVariable String productId, @Valid @RequestBody ChangeStockRequest request) {
+        productService.restoreStock(productId, request.quantity());
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/{productId}/ownership")

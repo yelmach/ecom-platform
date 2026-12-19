@@ -52,9 +52,10 @@ class CartRepositoryTest {
         assertThat(filter.getValue().getQueryObject())
                 .isEqualTo(new Document("buyerId", BUYER).append("items", new Document("$elemMatch",
                         new Document("productId", PRODUCT).append("quantity", new Document("$lte", 5)))));
-        assertThat(update.getValue().getUpdateObject())
-                .isEqualTo(new Document("$inc", new Document("items.$.quantity", 2))
-                        .append("$set", new Document("updatedAt", NOW)));
+        var write = update.getValue().getUpdateObject();
+        assertThat(write).containsEntry("$inc", new Document("items.$.quantity", 2));
+        assertThat(write.get("$set", Document.class)).containsEntry("updatedAt", NOW);
+        assertThat(write.get("$set", Document.class).getString("items.$.revision")).isNotBlank();
         verify(mongo, never()).upsert(any(Query.class), any(Update.class), eq(Cart.class));
     }
 
@@ -135,8 +136,9 @@ class CartRepositoryTest {
         verify(mongo).updateFirst(filter.capture(), update.capture(), eq(Cart.class));
         assertThat(filter.getValue().getQueryObject())
                 .isEqualTo(new Document("buyerId", BUYER).append("items.productId", PRODUCT));
-        assertThat(update.getValue().getUpdateObject())
-                .isEqualTo(new Document("$set", new Document("items.$.quantity", 3).append("updatedAt", NOW)));
+        var changes = update.getValue().getUpdateObject().get("$set", Document.class);
+        assertThat(changes).containsEntry("items.$.quantity", 3).containsEntry("updatedAt", NOW);
+        assertThat(changes.getString("items.$.revision")).isNotBlank();
     }
 
     @Test
@@ -151,6 +153,21 @@ class CartRepositoryTest {
         assertThat(update.getValue().getUpdateObject())
                 .isEqualTo(new Document("$pull", new Document("items", new Document("productId", PRODUCT)))
                         .append("$set", new Document("updatedAt", NOW)));
+    }
+
+    @Test
+    void removesOnlyPurchasedLinesWithTheValidatedQuantityAndRevision() {
+        repository.removePurchasedItems(BUYER, List.of(
+                new CartItem(PRODUCT, 2, "verified-revision"), new CartItem("legacy", 1)), NOW);
+
+        var filter = ArgumentCaptor.forClass(Query.class);
+        var update = ArgumentCaptor.forClass(Update.class);
+        verify(mongo).updateFirst(filter.capture(), update.capture(), eq(Cart.class));
+        assertThat(filter.getValue().getQueryObject()).isEqualTo(new Document("buyerId", BUYER));
+        assertThat(update.getValue().getUpdateObject()).containsEntry("$pull", new Document("items",
+                new Document("$or", List.of(
+                        new Document("productId", PRODUCT).append("quantity", 2).append("revision", "verified-revision"),
+                        new Document("productId", "legacy").append("quantity", 1).append("revision", null)))));
     }
 
     @Test

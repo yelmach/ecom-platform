@@ -13,6 +13,7 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
 import ecom.order_service.dto.response.ProductDetails;
+import ecom.order_service.dto.response.StockDeduction;
 import ecom.order_service.exception.CartException;
 import lombok.RequiredArgsConstructor;
 
@@ -21,6 +22,26 @@ import lombok.RequiredArgsConstructor;
 public class CartProductClient {
 
     private final RestClient productRestClient;
+
+    public StockDeduction deductStock(String productId, int quantity) {
+        StockDeduction result = stockChange(productId, "deduct", quantity).body(StockDeduction.class);
+        if (result == null || (!result.deducted() && result.message() == null)) {
+            throw new RestClientException("Invalid stock deduction response");
+        }
+        return result;
+    }
+
+    public void restoreStock(String productId, int quantity) {
+        stockChange(productId, "restore", quantity).toBodilessEntity();
+    }
+
+    private RestClient.ResponseSpec stockChange(String productId, String operation, int quantity) {
+        return productRestClient.post()
+                .uri("/internal/products/{productId}/stock/{operation}", productId, operation)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("quantity", quantity))
+                .retrieve();
+    }
 
     public Map<String, ProductDetails> findAll(List<String> productIds) {
         try {

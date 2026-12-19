@@ -3,6 +3,8 @@ package ecom.product_service.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -24,6 +26,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.mongodb.client.result.UpdateResult;
+
 import ecom.product_service.dto.request.ProductRequest;
 import ecom.product_service.dto.request.ProductSearch;
 import ecom.product_service.dto.request.ProductUpdateRequest;
@@ -35,6 +39,7 @@ import ecom.product_service.model.ProductCategory;
 import org.bson.Document;
 import org.mockito.ArgumentCaptor;
 import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
 import ecom.product_service.repository.ProductRepository;
 
 @ExtendWith(MockitoExtension.class)
@@ -68,6 +73,34 @@ class ProductServiceTest {
                 .mediaIds(List.of("m1"))
                 .sellerId("seller-1")
                 .build();
+    }
+
+    @Test
+    void deductsStockWithTheAvailabilityCheckInTheSameWrite() {
+        when(mongoTemplate.updateFirst(any(Query.class), any(Update.class), eq(Product.class)))
+                .thenReturn(UpdateResult.acknowledged(1, 1L, null));
+
+        assertTrue(productService.deductStock("prod-1", 2).deducted());
+
+        var filter = ArgumentCaptor.forClass(Query.class);
+        var update = ArgumentCaptor.forClass(Update.class);
+        verify(mongoTemplate).updateFirst(filter.capture(), update.capture(), eq(Product.class));
+        assertEquals(new Document("id", "prod-1").append("quantity", new Document("$gte", 2)),
+                filter.getValue().getQueryObject());
+        assertEquals(new Document("quantity", -2), update.getValue().getUpdateObject().get("$inc"));
+    }
+
+    @Test
+    void reportsOutOfStockWhenTheConditionalWriteDoesNotMatch() {
+        product.setQuantity(0);
+        when(mongoTemplate.updateFirst(any(Query.class), any(Update.class), eq(Product.class)))
+                .thenReturn(UpdateResult.acknowledged(0, 0L, null));
+        when(productRepository.findById("prod-1")).thenReturn(Optional.of(product));
+
+        var result = productService.deductStock("prod-1", 1);
+
+        assertFalse(result.deducted());
+        assertEquals("This product is out of stock.", result.message());
     }
 
     @Test

@@ -16,9 +16,15 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 @Document(collection = "orders")
 @CompoundIndex(name = "order_buyer_created_at", def = "{'buyerId': 1, 'createdAt': -1}")
+@CompoundIndex(name = "order_buyer_checkout", def = "{'buyerId': 1, 'checkoutId': 1}")
+@CompoundIndex(name = "order_checkout_item_seller_unique", def = "{'buyerId': 1, 'checkoutId': 1, 'items.sellerId': 1}", unique = true, partialFilter = "{'checkoutId': {'$exists': true}, 'items.sellerId': {'$exists': true}}")
+@Getter
+@NoArgsConstructor
 public class Order {
     @Id
     ObjectId id;
@@ -26,11 +32,14 @@ public class Order {
     @NotBlank
     String buyerId;
 
+    String checkoutId;
+    Integer checkoutItemCount;
+
     @NotEmpty
     List<@NotNull @Valid OrderItem> items;
 
     @NotNull
-    String status;
+    OrderStatus status;
 
     @NotNull
     @Positive
@@ -43,4 +52,18 @@ public class Order {
     Instant createdAt;
 
     Instant updatedAt;
+
+    public Order(String buyerId, String checkoutId, List<OrderItem> items, String deliveryAddress, Instant now) {
+        this.id = new ObjectId();
+        this.buyerId = buyerId;
+        this.checkoutId = checkoutId;
+        this.items = List.copyOf(items);
+        this.status = OrderStatus.CONFIRMED;
+        this.totalAmount = this.items.stream()
+                .map(item -> item.getUnitPrice().multiply(BigDecimal.valueOf(item.getQuantity())))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        this.deliveryAddress = deliveryAddress;
+        this.createdAt = now;
+        this.updatedAt = now;
+    }
 }

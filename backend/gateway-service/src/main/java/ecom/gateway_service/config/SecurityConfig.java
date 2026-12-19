@@ -39,11 +39,14 @@ public class SecurityConfig {
         return statelessApi(http)
                 .securityMatcher(protectedEndpoints())
                 .authorizeExchange(authorize -> authorize
-                        .pathMatchers(HttpMethod.GET, CART_PATH).hasRole(CLIENT)
+                        .pathMatchers(HttpMethod.GET, CART_PATH, "/orders").hasRole(CLIENT)
                         .pathMatchers(HttpMethod.POST, "/cart/items").hasRole(CLIENT)
+                        .pathMatchers(HttpMethod.POST, "/orders/checkout").hasRole(CLIENT)
                         .pathMatchers(HttpMethod.PATCH, CART_PATH_BY_PRODUCTID).hasRole(CLIENT)
-                        .pathMatchers(HttpMethod.DELETE, CART_PATH, CART_PATH_BY_PRODUCTID).hasRole(CLIENT)
-                        .pathMatchers(HttpMethod.POST, PRODUCTS_PATH, "/media/images").hasRole(SELLER)
+                        .pathMatchers(HttpMethod.DELETE, CART_PATH, CART_PATH_BY_PRODUCTID)
+                        .hasRole(CLIENT)
+                        .pathMatchers(HttpMethod.POST, PRODUCTS_PATH, "/media/images")
+                        .hasRole(SELLER)
                         .pathMatchers(HttpMethod.PUT, PRODUCTS_PATH_PATTERN).hasRole(SELLER)
                         .pathMatchers(HttpMethod.DELETE, PRODUCTS_PATH_PATTERN).hasRole(SELLER)
                         .anyExchange().authenticated())
@@ -58,10 +61,14 @@ public class SecurityConfig {
         return statelessApi(http)
                 .authorizeExchange(authorize -> authorize
                         .pathMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                        .pathMatchers(HttpMethod.POST, "/auth/login", "/auth/register").permitAll()
-                        .pathMatchers(HttpMethod.GET, PRODUCTS_PATH, PRODUCTS_PATH_PATTERN).permitAll()
-                        .pathMatchers(HttpMethod.GET, "/media/images/*", "/media/profile/*").permitAll()
-                        .pathMatchers(HttpMethod.GET, "/ecom-media/**", "/actuator/health").permitAll()
+                        .pathMatchers(HttpMethod.POST, "/auth/login", "/auth/register")
+                        .permitAll()
+                        .pathMatchers(HttpMethod.GET, PRODUCTS_PATH, PRODUCTS_PATH_PATTERN)
+                        .permitAll()
+                        .pathMatchers(HttpMethod.GET, "/media/images/*", "/media/profile/*")
+                        .permitAll()
+                        .pathMatchers(HttpMethod.GET, "/ecom-media/**", "/actuator/health")
+                        .permitAll()
                         .pathMatchers(HttpMethod.HEAD, "/ecom-media/**").permitAll()
                         .anyExchange().denyAll())
                 .build();
@@ -80,12 +87,13 @@ public class SecurityConfig {
 
     private ServerWebExchangeMatcher protectedEndpoints() {
         return new OrServerWebExchangeMatcher(
-                pathMatchers( "/orders", "/orders/**"),
-                pathMatchers(HttpMethod.GET, "/products/me", "/users/me", CART_PATH),
+                pathMatchers(HttpMethod.GET, "/products/me", "/users/me", CART_PATH, "/orders"),
                 pathMatchers(HttpMethod.PATCH, "/users/me", CART_PATH_BY_PRODUCTID),
-                pathMatchers(HttpMethod.POST, PRODUCTS_PATH, "/media/images", "/media/profile", "/cart/items"),
+                pathMatchers(HttpMethod.POST, PRODUCTS_PATH, "/media/images", "/media/profile",
+                        "/cart/items", "/orders/checkout"),
                 pathMatchers(HttpMethod.PUT, PRODUCTS_PATH_PATTERN),
-                pathMatchers(HttpMethod.DELETE, PRODUCTS_PATH_PATTERN, CART_PATH, CART_PATH_BY_PRODUCTID));
+                pathMatchers(HttpMethod.DELETE, PRODUCTS_PATH_PATTERN, CART_PATH,
+                        CART_PATH_BY_PRODUCTID));
     }
 
     private ServerHttpSecurity statelessApi(ServerHttpSecurity http) {
