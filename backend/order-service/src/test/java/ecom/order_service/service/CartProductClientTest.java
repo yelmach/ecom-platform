@@ -20,8 +20,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.server.ResponseStatusException;
 
 import ecom.order_service.exception.CartException;
+import ecom.order_service.model.CartItem;
 
 class CartProductClientTest {
 
@@ -65,6 +67,33 @@ class CartProductClientTest {
         server.expect(requestTo(PRODUCT_URL)).andRespond(withStatus(HttpStatus.NOT_FOUND));
 
         assertThat(client.find(PRODUCT_ID)).isEmpty();
+    }
+
+    @Test
+    void sendsTheFullStockListAndForwardsTheConflictMessage() {
+        var items = List.of(new CartItem(PRODUCT_ID, 2, "cart-revision"), new CartItem("mouse", 1));
+        String body = """
+                [
+                  {"productId":"item-1","quantity":2,"revision":"cart-revision"},
+                  {"productId":"mouse","quantity":1}
+                ]
+                """;
+        server.expect(requestTo(PRODUCT_SERVICE + "/internal/products/stock/deduct"))
+                .andExpect(method(HttpMethod.POST)).andExpect(content().json(body))
+                .andRespond(withStatus(HttpStatus.CONFLICT).contentType(MediaType.APPLICATION_JSON)
+                        .body("""
+                                {"status":409,"message":"Mouse is out of stock."}
+                                """));
+        server.expect(requestTo(PRODUCT_SERVICE + "/internal/products/stock/restore"))
+                .andExpect(method(HttpMethod.POST)).andExpect(content().json(body))
+                .andRespond(withStatus(HttpStatus.NO_CONTENT));
+
+        assertThatExceptionOfType(ResponseStatusException.class).isThrownBy(() -> client.deductStock(items))
+                .satisfies(error -> {
+                    assertThat(error.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(error.getReason()).isEqualTo("Mouse is out of stock.");
+                });
+        client.restoreStock(items);
     }
 
     @Test

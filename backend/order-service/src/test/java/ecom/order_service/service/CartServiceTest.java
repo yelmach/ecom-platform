@@ -53,11 +53,11 @@ class CartServiceTest {
                 new CartItem("headset", 1), new CartItem("monitor", 1), new CartItem("cable", 3)));
         var productIds = List.of("keyboard", "mouse", "headset", "monitor", "cable");
         when(products.findAll(productIds)).thenReturn(Map.of(
-                "cable", new ProductDetails("cable", "Cable", new BigDecimal("0.10"), 9, List.of()),
-                "mouse", new ProductDetails("mouse", "Mouse", new BigDecimal("30"), 1, List.of()),
+                "cable", new ProductDetails("cable", "Cable", new BigDecimal("0.10"), 9, List.of(), null, null),
+                "mouse", new ProductDetails("mouse", "Mouse", new BigDecimal("30"), 1, List.of(), null, null),
                 "keyboard", new ProductDetails("keyboard", "Keyboard", new BigDecimal("10.01"), 10,
-                        List.of("front", "back")),
-                "headset", new ProductDetails("headset", "Headset", new BigDecimal("30"), 0, List.of())));
+                        List.of("front", "back"), null, null),
+                "headset", new ProductDetails("headset", "Headset", new BigDecimal("30"), 0, List.of(), null, null)));
 
         var response = service.getCart(BUYER);
 
@@ -164,7 +164,7 @@ class CartServiceTest {
     void readsOnlyRemainingItemsAfterRemoval() {
         when(store.find(BUYER)).thenReturn(cart(new CartItem("keyboard", 1)));
         when(products.findAll(List.of("keyboard"))).thenReturn(Map.of(
-                "keyboard", new ProductDetails("keyboard", "Keyboard", BigDecimal.TEN, 5, List.of())));
+                "keyboard", new ProductDetails("keyboard", "Keyboard", BigDecimal.TEN, 5, List.of(), null, null)));
 
         service.remove(BUYER, "mouse");
 
@@ -180,6 +180,6 @@ class CartServiceTest {
     }
 
     private Optional<ProductDetails> product(String id, String name, String price, int stock) {
-        return Optional.of(new ProductDetails(id, name, new BigDecimal(price), stock, List.of()));
+        return Optional.of(new ProductDetails(id, name, new BigDecimal(price), stock, List.of(), null, null));
     }
 }

@@ -11,9 +11,12 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.server.ResponseStatusException;
 
 import ecom.order_service.dto.response.ProductDetails;
+import ecom.order_service.dto.response.ErrorResponse;
 import ecom.order_service.exception.CartException;
+import ecom.order_service.model.CartItem;
 import lombok.RequiredArgsConstructor;
 
 @Component
@@ -21,6 +24,34 @@ import lombok.RequiredArgsConstructor;
 public class CartProductClient {
 
     private final RestClient productRestClient;
+
+    public void deductStock(List<CartItem> items) {
+        try {
+            changeStock("deduct", items);
+        } catch (HttpClientErrorException.Conflict ex) {
+            ErrorResponse error = ex.getResponseBodyAs(ErrorResponse.class);
+            String message = error == null || error.message() == null || error.message().isBlank()
+                    ? "Stock changed during checkout. Review your cart and confirm again."
+                    : error.message();
+            throw new ResponseStatusException(HttpStatus.CONFLICT, message, ex);
+        }
+    }
+
+    public void restoreStock(List<CartItem> items) {
+        changeStock("restore", items);
+    }
+
+    private void changeStock(String operation, List<CartItem> items) {
+        var response = productRestClient.post()
+                .uri("/internal/products/stock/{operation}", operation)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(items)
+                .retrieve()
+                .toBodilessEntity();
+        if (!response.getStatusCode().isSameCodeAs(HttpStatus.NO_CONTENT)) {
+            throw new RestClientException("Stock update did not return the expected confirmation");
+        }
+    }
 
     public Map<String, ProductDetails> findAll(List<String> productIds) {
         try {

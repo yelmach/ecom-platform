@@ -176,6 +176,11 @@ h2 { font: var(--mat-sys-title-large); margin: 0 0 8px; }
 
 .summary { display: grid; gap: 14px; }
 
+.checkout-form {
+  display: grid;
+  gap: 12px;
+}
+
 .selected-total {
   border-top: 1px solid var(--mat-sys-outline-variant);
   padding-top: 12px;

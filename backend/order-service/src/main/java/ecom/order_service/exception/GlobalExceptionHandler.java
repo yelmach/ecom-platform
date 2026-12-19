@@ -33,6 +33,11 @@ public class GlobalExceptionHandler {
         return buildResponse(ex.status(), ex.getMessage(), ex.details().isEmpty() ? null : ex.details());
     }
 
+    @ExceptionHandler(CheckoutConflictException.class)
+    public ResponseEntity<ErrorResponse> handleCheckoutConflict(CheckoutConflictException ex) {
+        return buildResponse(HttpStatus.CONFLICT, ex.getMessage(), Map.of("items", ex.items()));
+    }
+
     @ExceptionHandler(MissingRequestHeaderException.class)
     public ResponseEntity<ErrorResponse> handleMissingRequestHeader(MissingRequestHeaderException ex) {
         return buildResponse(HttpStatus.BAD_REQUEST, "Missing required header: " + ex.getHeaderName(), null);

@@ -1,0 +1,55 @@
+<div class="cart-shell">
+  <header class="cart-page-heading">
+    <h1>Order confirmation</h1>
+    <div class="cart-toolbar">
+      <a matButton="outlined" routerLink="/shop/cart">Back to cart</a>
+      <a matButton="filled" routerLink="/shop">Continue shopping</a>
+    </div>
+  </header>
+
+  @if (result(); as result) {
+    @if (result.checkout; as checkout) {
+      @if (cartCleanupFailed) {
+        <p class="notice" role="alert">
+          Your orders were saved. Some purchased items may still be in your cart.
+        </p>
+      }
+      <div class="cart-layout">
+        <div class="items">
+          @for (order of checkout.orders; track order.orderId) {
+            <ul class="items">
+              @for (item of order.items; track item.productId) {
+                <li class="review-line panel">
+                  <div class="item-info">
+                    <strong>{{ item.productName }}</strong>
+                    <p class="secondary">
+                      {{ item.quantity }} × {{ item.unitPrice | currency: 'MAD' : 'code' }}
+                    </p>
+                  </div>
+                  <strong class="line-total">{{
+                    item.quantityTotalPrice | currency: 'MAD' : 'code'
+                  }}</strong>
+                </li>
+              }
+            </ul>
+          }
+        </div>
+        <aside class="panel summary cart-summary">
+          <h2>Summary</h2>
+          <div class="summary-row selected-total">
+            <span>Total</span><strong>{{ checkout.totalAmount | currency: 'MAD' : 'code' }}</strong>
+          </div>
+          <div>
+            <strong>Delivery address</strong>
+            <p class="secondary" style="white-space: pre-line">{{ checkout.deliveryAddress }}</p>
+          </div>
+          <div>Pay on Delivery</div>
+        </aside>
+      </div>
+    } @else {
+      <p class="notice" role="alert">{{ result.error }}</p>
+    }
+  } @else {
+    <output>Loading your orders…</output>
+  }
+</div>

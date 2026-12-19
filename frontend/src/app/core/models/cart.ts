@@ -20,3 +20,11 @@ export interface CartResponse {
     items: CartItem[];
     total: number;
 }
+
+export function readSelectedProductIds(state: unknown): string[] | undefined {
+    if (typeof state === 'object' && state !== null && 'selectedProductIds' in state
+        && Array.isArray(state.selectedProductIds)) {
+        return state.selectedProductIds.filter((id): id is string => typeof id === 'string');
+    }
+    return undefined;
+}

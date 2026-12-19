@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -22,8 +23,12 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.mongodb.client.result.UpdateResult;
+
+import ecom.product_service.dto.request.ChangeStockRequest.Item;
 import ecom.product_service.dto.request.ProductRequest;
 import ecom.product_service.dto.request.ProductSearch;
 import ecom.product_service.dto.request.ProductUpdateRequest;
@@ -35,6 +40,7 @@ import ecom.product_service.model.ProductCategory;
 import org.bson.Document;
 import org.mockito.ArgumentCaptor;
 import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
 import ecom.product_service.repository.ProductRepository;
 
 @ExtendWith(MockitoExtension.class)
@@ -68,6 +74,41 @@ class ProductServiceTest {
                 .mediaIds(List.of("m1"))
                 .sellerId("seller-1")
                 .build();
+    }
+
+    @Test
+    void deductsStockWithTheAvailabilityCheckInTheSameWrite() {
+        when(mongoTemplate.updateFirst(any(Query.class), any(Update.class), eq(Product.class)))
+                .thenReturn(UpdateResult.acknowledged(1, 1L, null));
+
+        productService.deductStock(List.of(new Item("prod-1", 2)));
+
+        var filter = ArgumentCaptor.forClass(Query.class);
+        var update = ArgumentCaptor.forClass(Update.class);
+        verify(mongoTemplate).updateFirst(filter.capture(), update.capture(), eq(Product.class));
+        assertEquals(new Document("id", "prod-1").append("quantity", new Document("$gte", 2)),
+                filter.getValue().getQueryObject());
+        assertEquals(new Document("quantity", -2), update.getValue().getUpdateObject().get("$inc"));
+    }
+
+    @Test
+    void restoresOnlyEarlierDeductionsBeforeReportingOutOfStock() {
+        product.setQuantity(0);
+        when(mongoTemplate.updateFirst(any(Query.class), any(Update.class), eq(Product.class)))
+                .thenReturn(UpdateResult.acknowledged(1, 1L, null), UpdateResult.acknowledged(0, 0L, null),
+                        UpdateResult.acknowledged(1, 1L, null));
+        when(productRepository.findById("prod-1")).thenReturn(Optional.of(product));
+
+        var conflict = assertThrows(ResponseStatusException.class,
+                () -> productService.deductStock(List.of(new Item("prod-2", 2), new Item("prod-1", 1))));
+
+        assertEquals(HttpStatus.CONFLICT, conflict.getStatusCode());
+        assertEquals("Keyboard — This product is out of stock.", conflict.getReason());
+        var filters = ArgumentCaptor.forClass(Query.class);
+        var updates = ArgumentCaptor.forClass(Update.class);
+        verify(mongoTemplate, times(3)).updateFirst(filters.capture(), updates.capture(), eq(Product.class));
+        assertEquals(new Document("id", "prod-2"), filters.getAllValues().getLast().getQueryObject());
+        assertEquals(new Document("quantity", 2), updates.getAllValues().getLast().getUpdateObject().get("$inc"));
     }
 
     @Test

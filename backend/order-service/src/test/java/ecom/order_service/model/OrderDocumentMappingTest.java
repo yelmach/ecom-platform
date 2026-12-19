@@ -22,7 +22,7 @@ class OrderDocumentMappingTest {
     private static final Instant TIMESTAMP = Instant.parse("2026-01-01T12:00:00Z");
 
     @Test
-    void mapsUniqueCartAndBuyerHistoryIndexes() {
+    void mapsCartAndOrderLookupIndexes() {
         var indexes = new MongoPersistentEntityIndexResolver(converter().getMappingContext());
 
         assertThat(indexes.resolveIndexFor(Cart.class)).singleElement().satisfies(index -> {
@@ -30,10 +30,18 @@ class OrderDocumentMappingTest {
             assertThat(index.getIndexOptions())
                     .containsEntry("unique", true);
         });
-        assertThat(indexes.resolveIndexFor(Order.class)).singleElement().satisfies(index -> {
+        var orderIndexes = indexes.resolveIndexFor(Order.class);
+        assertThat(orderIndexes).anySatisfy(index -> {
             assertThat(index.getIndexKeys().keySet()).containsExactly("buyerId", "createdAt");
             assertThat(index.getIndexKeys()).containsEntry("buyerId", 1).containsEntry("createdAt", -1);
             assertThat(index.getIndexOptions()).containsEntry("name", "order_buyer_created_at");
+        });
+        assertThat(orderIndexes).anySatisfy(index -> assertThat(index.getIndexKeys())
+                .isEqualTo(new Document("buyerId", 1).append("checkoutId", 1)));
+        assertThat(orderIndexes).anySatisfy(index -> {
+            assertThat(index.getIndexKeys()).isEqualTo(new Document("buyerId", 1).append("checkoutId", 1)
+                    .append("items.sellerId", 1));
+            assertThat(index.getIndexOptions()).containsEntry("unique", true);
         });
     }
 
@@ -51,8 +59,8 @@ class OrderDocumentMappingTest {
         var encoded = bson.toBsonDocument();
         assertThat(Instant.ofEpochMilli(encoded.getDateTime("createdAt").getValue())).isEqualTo(cart.getCreatedAt());
         assertThat(Instant.ofEpochMilli(encoded.getDateTime("updatedAt").getValue())).isEqualTo(cart.getUpdatedAt());
-        assertThat(bson.getList("items", Document.class)).singleElement().satisfies(item ->
-                assertThat(item).containsEntry("productId", cart.getItems().getFirst().getProductId())
+        assertThat(bson.getList("items", Document.class)).singleElement().satisfies(
+                item -> assertThat(item).containsEntry("productId", cart.getItems().getFirst().getProductId())
                         .containsEntry("quantity", 2));
         assertThat(converter.read(Cart.class, bson)).isEqualTo(cart);
         for (String legacyType : List.of("ecom.order_service.cart.Cart", "ecom.order_service.models.Cart")) {
@@ -69,7 +77,7 @@ class OrderDocumentMappingTest {
         order.id = new ObjectId();
         order.buyerId = "buyer-1";
         order.items = List.of(item);
-        order.status = "PENDING";
+        order.status = OrderStatus.CONFIRMED;
         order.totalAmount = new BigDecimal("39.98");
         order.deliveryAddress = "123 Main Street\nApartment 4";
         order.createdAt = TIMESTAMP;
@@ -79,10 +87,11 @@ class OrderDocumentMappingTest {
         converter.write(order, bson);
 
         assertThat(bson).containsEntry("_id", order.id)
+                .containsEntry("status", "CONFIRMED")
                 .containsEntry("totalAmount", new Decimal128(order.totalAmount))
                 .containsEntry("deliveryAddress", order.deliveryAddress);
-        assertThat(bson.getList("items", Document.class)).singleElement().satisfies(snapshot ->
-                assertThat(snapshot).containsEntry("category", item.getCategory())
+        assertThat(bson.getList("items", Document.class)).singleElement()
+                .satisfies(snapshot -> assertThat(snapshot).containsEntry("category", item.getCategory())
                         .containsEntry("productName", item.getProductName())
                         .containsEntry("sellerId", item.getSellerId())
                         .containsEntry("unitPrice", new Decimal128(item.getUnitPrice())));
@@ -94,7 +103,8 @@ class OrderDocumentMappingTest {
     }
 
     private MappingMongoConverter converter() {
-        var conversions = MongoCustomConversions.create(adapter -> {});
+        var conversions = MongoCustomConversions.create(adapter -> {
+        });
         var context = new MongoMappingContext();
         context.setSimpleTypeHolder(conversions.getSimpleTypeHolder());
         context.setInitialEntitySet(Set.of(Cart.class, Order.class));

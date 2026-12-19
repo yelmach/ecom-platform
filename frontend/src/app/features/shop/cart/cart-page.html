@@ -99,7 +99,7 @@
           </div>
           <a matButton="filled" class="checkout-action" [class.has-selection]="selectedIds().length > 0"
             routerLink="/shop/checkout"
-            [queryParams]="{ item: selectedIds() }"
+            [state]="{ selectedProductIds: selectedIds() }"
             [disabled]="selectedIds().length === 0 || loading() || saving()">Review checkout</a>
         </aside>
       </div>

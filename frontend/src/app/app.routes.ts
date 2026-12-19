@@ -27,7 +27,12 @@ export const routes: Routes = [
   },
   {
     path: 'shop/checkout',
-    loadComponent: () => import('./features/shop/cart/checkout-review').then((m) => m.CheckoutReview),
+    loadComponent: () => import('./features/shop/checkout/checkout-review').then((m) => m.CheckoutReview),
+    canActivate: [buyerGuard],
+  },
+  {
+    path: 'shop/orders',
+    loadComponent: () => import('./features/shop/order/orderPage').then((m) => m.OrderPage),
     canActivate: [buyerGuard],
   },
   {
