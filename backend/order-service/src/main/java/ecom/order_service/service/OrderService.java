@@ -1,7 +1,6 @@
 package ecom.order_service.service;
 
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -15,9 +14,6 @@ import com.mongodb.MongoBulkWriteException;
 
 import ecom.order_service.dto.request.CreateOrderRequest;
 import ecom.order_service.dto.response.CreateOrderResponse;
-import ecom.order_service.dto.response.StockDeduction;
-import ecom.order_service.exception.CheckoutConflictException;
-import ecom.order_service.exception.CheckoutConflictException.ItemIssue;
 import ecom.order_service.helpers.CheckoutValidator;
 import ecom.order_service.helpers.CheckoutValidator.ValidatedCheckout;
 import ecom.order_service.model.CartItem;
@@ -34,7 +30,7 @@ public class OrderService {
     private final OrderRepository orderRepository;
     private final CheckoutValidator checkoutValidator;
     private final CartRepository cartRepository;
-    private final CartProductClient products;
+    private final CartProductClient productsClient;
 
     public CreateOrderResponse createOrder(String buyerId, CreateOrderRequest request) {
         String checkoutId = UUID.fromString(request.checkoutId()).toString();
@@ -49,7 +45,11 @@ public class OrderService {
                 .map(items -> new Order(buyerId, checkoutId, items, request.deliveryAddress(), now))
                 .toList();
 
-        deductStock(checkoutId, validated.purchasedItems());
+        try {
+            productsClient.deductStock(validated.purchasedItems());
+        } catch (RestClientException ex) {
+            throw unconfirmedCheckout(ex);
+        }
         List<Order> orders = saveOrders(checkoutId, newOrders, validated.purchasedItems());
 
         try {
@@ -68,24 +68,6 @@ public class OrderService {
         return CreateOrderResponse.fromOrders(orders);
     }
 
-    private void deductStock(String checkoutId, List<CartItem> purchasedItems) {
-        List<CartItem> deducted = new ArrayList<>();
-        for (CartItem item : purchasedItems) {
-            StockDeduction result;
-            try {
-                result = products.deductStock(item.getProductId(), item.getQuantity());
-            } catch (RestClientException ex) {
-                throw unconfirmedCheckout(ex);
-            }
-            if (!result.deducted()) {
-                releaseStock(checkoutId, deducted);
-                throw new CheckoutConflictException("Review your cart and confirm again.",
-                        List.of(new ItemIssue(item.getProductId(), result.message())));
-            }
-            deducted.add(item);
-        }
-    }
-
     private List<Order> saveOrders(String checkoutId, List<Order> newOrders, List<CartItem> deducted) {
         try {
             return orderRepository.insert(newOrders);
@@ -100,18 +82,11 @@ public class OrderService {
     }
 
     private void releaseStock(String checkoutId, List<CartItem> deducted) {
-        RestClientException releaseFailure = null;
-        for (CartItem item : deducted) {
-            try {
-                products.restoreStock(item.getProductId(), item.getQuantity());
-            } catch (RestClientException ex) {
-                log.error("Stock release could not be verified for checkout {} and product {}",
-                        checkoutId, item.getProductId(), ex);
-                releaseFailure = ex;
-            }
-        }
-        if (releaseFailure != null) {
-            throw unconfirmedCheckout(releaseFailure);
+        try {
+            productsClient.restoreStock(deducted);
+        } catch (RestClientException ex) {
+            log.error("Stock release could not be verified for checkout {}", checkoutId, ex);
+            throw unconfirmedCheckout(ex);
         }
     }
 

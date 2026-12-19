@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.bson.Document;
+import org.springframework.dao.DataAccessException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -18,11 +19,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
 
+import ecom.product_service.dto.request.ChangeStockRequest.Item;
 import ecom.product_service.dto.request.ProductRequest;
 import ecom.product_service.dto.request.ProductSearch;
 import ecom.product_service.dto.request.ProductUpdateRequest;
 import ecom.product_service.dto.response.ProductResponse;
-import ecom.product_service.dto.response.StockDeduction;
 import ecom.product_service.event.ProductEventProducer;
 import ecom.product_service.exception.ProductNotFoundException;
 import ecom.product_service.exception.ProductOwnershipException;
@@ -83,22 +84,51 @@ public class ProductService {
                 .toList();
     }
 
-    public StockDeduction deductStock(String productId, int quantity) {
-        Query query = Query.query(Criteria.where("id").is(productId).and("quantity").gte(quantity));
-        Update deduction = new Update().inc("quantity", -quantity).set("updatedAt", Instant.now());
-        if (mongoTemplate.updateFirst(query, deduction, Product.class).getMatchedCount() == 1) {
-            return new StockDeduction(true, null);
+    public void deductStock(List<Item> items) {
+        List<Item> deducted = new ArrayList<>();
+        for (Item item : items) {
+            try {
+                if (!deductItem(item)) {
+                    restoreStock(deducted);
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, stockConflictMessage(item));
+                }
+            } catch (DataAccessException ex) {
+                throw stockUpdateUnavailable(ex);
+            }
+            deducted.add(item);
         }
-
-        return productRepository.findById(productId)
-                .map(product -> new StockDeduction(false, stockConflictMessage(product.getQuantity(), quantity)))
-                .orElseGet(() -> new StockDeduction(false, "This product was removed from the catalog."));
     }
 
-    public void restoreStock(String productId, int quantity) {
-        Query query = Query.query(Criteria.where("id").is(productId));
-        mongoTemplate.updateFirst(query, new Update().inc("quantity", quantity).set("updatedAt", Instant.now()),
-                Product.class);
+    private boolean deductItem(Item item) {
+        Query query = Query.query(Criteria.where("id").is(item.productId()).and("quantity").gte(item.quantity()));
+        Update deduction = new Update().inc("quantity", -item.quantity()).set("updatedAt", Instant.now());
+        return mongoTemplate.updateFirst(query, deduction, Product.class).getMatchedCount() == 1;
+    }
+
+    private String stockConflictMessage(Item item) {
+        return productRepository.findById(item.productId())
+                .map(product -> product.getName() + " — " + stockConflictMessage(product.getQuantity(), item.quantity()))
+                .orElse("A selected product was removed from the catalog.");
+    }
+
+    public void restoreStock(List<Item> items) {
+        DataAccessException restoreFailure = null;
+        for (Item item : items) {
+            Query query = Query.query(Criteria.where("id").is(item.productId()));
+            Update restoration = new Update().inc("quantity", item.quantity()).set("updatedAt", Instant.now());
+            try {
+                mongoTemplate.updateFirst(query, restoration, Product.class);
+            } catch (DataAccessException ex) {
+                restoreFailure = ex;
+            }
+        }
+        if (restoreFailure != null) {
+            throw stockUpdateUnavailable(restoreFailure);
+        }
+    }
+
+    private static ResponseStatusException stockUpdateUnavailable(DataAccessException ex) {
+        return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Stock update could not be confirmed.", ex);
     }
 
     private static String stockConflictMessage(Integer available, int requested) {

@@ -2,7 +2,6 @@ package ecom.order_service.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -29,9 +28,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.mongodb.MongoBulkWriteException;
 import com.mongodb.ServerAddress;
@@ -39,7 +40,6 @@ import com.mongodb.bulk.BulkWriteError;
 import com.mongodb.bulk.BulkWriteResult;
 
 import ecom.order_service.dto.response.ProductDetails;
-import ecom.order_service.dto.response.StockDeduction;
 import ecom.order_service.exception.GlobalExceptionHandler;
 import ecom.order_service.helpers.CartHelper;
 import ecom.order_service.helpers.CheckoutValidator;
@@ -72,7 +72,6 @@ class OrderControllerTest {
     @BeforeEach
     void returnInsertedOrders() {
         when(orders.insert(anyList())).thenAnswer(invocation -> invocation.getArgument(0));
-        when(products.deductStock(any(String.class), anyInt())).thenReturn(new StockDeduction(true, null));
     }
 
     @Test
@@ -101,7 +100,7 @@ class OrderControllerTest {
 
         mvc.perform(post("/orders/checkout").header("X-User-Id", "buyer-1").header("X-User-Role", "CLIENT")
                 .contentType(MediaType.APPLICATION_JSON).content(request))
-                .andExpect(status().isOk())
+                .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.items.length()").value(3))
                 .andExpect(jsonPath("$.totalAmount").value(32.10));
 
@@ -114,9 +113,8 @@ class OrderControllerTest {
                 "cable");
         assertThat(saved.getLast().getItems()).extracting(OrderItem::getProductId).containsExactly("mouse");
         verify(products).findAll(ids);
-        verify(products).deductStock("product-1", 2);
-        verify(products).deductStock("mouse", 1);
-        verify(products).deductStock("cable", 1);
+        verify(products).deductStock(List.of(new CartItem("product-1", 2),
+                new CartItem("mouse", 1), new CartItem("cable", 1)));
     }
 
     @Test
@@ -130,15 +128,21 @@ class OrderControllerTest {
                 .andExpect(status().isServiceUnavailable());
         verify(carts, never()).removePurchasedItems(eq("buyer-1"), anyList(), any(Instant.class));
         verify(orders, never()).deleteAllById(any());
-        verify(products, never()).restoreStock("product-1", 2);
+        verify(products, never()).restoreStock(anyList());
     }
 
     @Test
     void cleansUpOrdersBeforeRestoringStockWhenMongoRejectsTheWrite() throws Exception {
-        setCart(new CartItem("product-1", 2));
-        setProduct("12.55", 2);
-        var rejection = new MongoBulkWriteException(BulkWriteResult.acknowledged(0, 0, 0, 0, List.of(), List.of()),
-                List.of(new BulkWriteError(11000, "Duplicate order", new BsonDocument(), 0)),
+        var keyboard = new CartItem("product-1", 2);
+        var mouse = new CartItem("mouse", 1);
+        setCart(keyboard, mouse);
+        when(products.findAll(List.of("product-1", "mouse"))).thenReturn(Map.of(
+                "product-1", new ProductDetails("product-1", "Keyboard", new BigDecimal("12.55"), 2,
+                        List.of(), "seller-1", null),
+                "mouse", new ProductDetails("mouse", "Mouse", new BigDecimal("4.00"), 1,
+                        List.of(), "seller-2", null)));
+        var rejection = new MongoBulkWriteException(BulkWriteResult.acknowledged(1, 0, 0, 0, List.of(), List.of()),
+                List.of(new BulkWriteError(11000, "Duplicate order", new BsonDocument(), 1)),
                 null, new ServerAddress(), Set.of());
         var submittedOrders = new ArrayList<Order>();
         when(orders.insert(anyList())).thenAnswer(invocation -> {
@@ -147,25 +151,30 @@ class OrderControllerTest {
             throw new DataIntegrityViolationException("Order batch rejected", rejection);
         });
 
+        String request = ORDER_REQUEST.replace("}],", """
+                },{"productId":"mouse","quantity":1,"reviewedUnitPrice":4}],
+                """);
         mvc.perform(post("/orders/checkout").header("X-User-Id", "buyer-1").header("X-User-Role", "CLIENT")
-                .contentType(MediaType.APPLICATION_JSON).content(ORDER_REQUEST))
+                .contentType(MediaType.APPLICATION_JSON).content(request))
                 .andExpect(status().isServiceUnavailable());
 
         var rollback = inOrder(orders, products);
         rollback.verify(orders).deleteAllById(submittedOrders.stream().map(Order::getId).toList());
-        rollback.verify(products).restoreStock("product-1", 2);
+        rollback.verify(products).restoreStock(List.of(keyboard, mouse));
         verify(carts, never()).removePurchasedItems(eq("buyer-1"), anyList(), any(Instant.class));
     }
 
     @Test
-    void restoresEarlierDeductionsWhenStockRunsOutDuringCheckout() throws Exception {
+    void returnsOnlyTheMessageWhenProductServiceRejectsTheStockBatch() throws Exception {
         setCart(new CartItem("product-1", 2), new CartItem("mouse", 1));
         when(products.findAll(List.of("product-1", "mouse"))).thenReturn(Map.of(
                 "product-1", new ProductDetails("product-1", "Keyboard", new BigDecimal("12.55"), 2,
                         List.of(), "seller-1", null),
                 "mouse", new ProductDetails("mouse", "Mouse", new BigDecimal("4.00"), 1,
                         List.of(), "seller-2", null)));
-        when(products.deductStock("mouse", 1)).thenReturn(new StockDeduction(false, "This product is out of stock."));
+        String message = "Mouse — This product is out of stock.";
+        doThrow(new ResponseStatusException(HttpStatus.CONFLICT, message)).when(products)
+                .deductStock(List.of(new CartItem("product-1", 2), new CartItem("mouse", 1)));
         String request = ORDER_REQUEST.replace("}],", """
                 },{"productId":"mouse","quantity":1,"reviewedUnitPrice":4}],
                 """);
@@ -173,10 +182,9 @@ class OrderControllerTest {
         mvc.perform(post("/orders/checkout").header("X-User-Id", "buyer-1").header("X-User-Role", "CLIENT")
                 .contentType(MediaType.APPLICATION_JSON).content(request))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.details.items[0].productId").value("mouse"))
-                .andExpect(jsonPath("$.details.items[0].message").value("This product is out of stock."));
-        verify(products).restoreStock("product-1", 2);
-        verify(products, never()).restoreStock("mouse", 1);
+                .andExpect(jsonPath("$.message").value(message))
+                .andExpect(jsonPath("$.details").doesNotExist());
+        verify(products, never()).restoreStock(anyList());
         verify(orders, never()).insert(anyList());
         verify(carts, never()).removePurchasedItems(eq("buyer-1"), anyList(), any(Instant.class));
     }
@@ -188,7 +196,7 @@ class OrderControllerTest {
 
         mvc.perform(post("/orders/checkout").header("X-User-Id", "buyer-1").header("X-User-Role", "CLIENT")
                 .contentType(MediaType.APPLICATION_JSON).content(ORDER_REQUEST))
-                .andExpect(status().isOk())
+                .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.items[0].productName").value("Saved keyboard"))
                 .andExpect(jsonPath("$.items[0].unitPrice").value(10.50))
                 .andExpect(jsonPath("$.totalAmount").value(21.00))
@@ -214,7 +222,7 @@ class OrderControllerTest {
         setProduct("12.546", 2);
         mvc.perform(post("/orders/checkout").header("X-User-Id", "buyer-1").header("X-User-Role", "CLIENT")
                 .contentType(MediaType.APPLICATION_JSON).content(ORDER_REQUEST))
-                .andExpect(status().isOk())
+                .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.items.length()").value(1))
                 .andExpect(jsonPath("$.items[0].productName").value("Keyboard"))
                 .andExpect(jsonPath("$.items[0].unitPrice").value(12.55))
@@ -225,7 +233,7 @@ class OrderControllerTest {
                 .andExpect(jsonPath("$.deliveryAddress").value("12 Example Street"))
                 .andExpect(jsonPath("$.paymentMethod").value("PAY_ON_DELIVERY"));
         var persistence = inOrder(products, orders, carts);
-        persistence.verify(products).deductStock("product-1", 2);
+        persistence.verify(products).deductStock(List.of(purchased));
         persistence.verify(orders).insert(anyList());
         persistence.verify(carts).removePurchasedItems(eq("buyer-1"), eq(List.of(purchased)), any(Instant.class));
     }
@@ -239,7 +247,7 @@ class OrderControllerTest {
 
         mvc.perform(post("/orders/checkout").header("X-User-Id", "buyer-1").header("X-User-Role", "CLIENT")
                 .contentType(MediaType.APPLICATION_JSON).content(ORDER_REQUEST))
-                .andExpect(status().isOk())
+                .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.orders.length()").value(1))
                 .andExpect(jsonPath("$.cartCleanupFailed").value(true));
     }
@@ -365,7 +373,7 @@ class OrderControllerTest {
                 .andExpect(jsonPath("$.details.items[0].currentUnitPrice").value(15));
         mvc.perform(post("/orders/checkout").header("X-User-Id", "buyer-1").header("X-User-Role", "CLIENT")
                 .contentType(MediaType.APPLICATION_JSON).content(ORDER_REQUEST.replace("12.55", "15")))
-                .andExpect(status().isOk())
+                .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.totalAmount").value(30));
     }
 

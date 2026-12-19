@@ -121,8 +121,9 @@ export class CheckoutReview implements OnInit {
       },
       error: (error: unknown) => {
         this.submitError.set(cartErrorMessage(error, 'We could not submit your order. Try again.'));
-        if (error instanceof HttpErrorResponse && error.status === 409 && Array.isArray(error.error?.details?.items)) {
-          this.conflict.set(error.error.details);
+        if (error instanceof HttpErrorResponse && error.status === 409) {
+          const details = error.error?.details;
+          this.conflict.set(Array.isArray(details?.items) ? details : { items: [] });
         }
       },
     });

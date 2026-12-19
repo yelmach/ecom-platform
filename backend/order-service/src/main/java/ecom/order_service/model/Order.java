@@ -33,7 +33,6 @@ public class Order {
     String buyerId;
 
     String checkoutId;
-    Integer checkoutItemCount;
 
     @NotEmpty
     List<@NotNull @Valid OrderItem> items;

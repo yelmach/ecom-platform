@@ -182,6 +182,26 @@ describe('Checkout review', () => {
     http.verify();
   });
 
+  it('shows a stock deduction conflict as a single checkout message', () => {
+    setHistorySelection(['mouse']);
+    const fixture = TestBed.createComponent(CheckoutReview);
+    fixture.detectChanges();
+    fixture.componentInstance.checkoutForm.setValue({ deliveryAddress: '12 Example Street', payOnDelivery: true });
+    fixture.componentInstance.confirmOrder();
+
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne({ method: 'POST', url: '/orders/checkout' }).flush({
+      message: 'Mouse is out of stock.',
+    }, { status: 409, statusText: 'Conflict' });
+    fixture.detectChanges();
+
+    const view: HTMLElement = fixture.nativeElement;
+    expect(view.querySelector('[role="alert"]')?.textContent).toContain('Mouse is out of stock.');
+    expect(view.querySelector('.review-line .unavailable')).toBeNull();
+    expect(view.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBeTrue();
+    http.verify();
+  });
+
   function setHistorySelection(selectedProductIds: string[]): void {
     TestBed.inject(Location).replaceState('/shop/checkout', '', { selectedProductIds });
   }

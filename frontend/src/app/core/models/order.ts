@@ -15,7 +15,7 @@ export interface OrderItem {
 
 export interface SellerOrder {
   orderId: string;
-  status: 'PENDING' | 'CONFIRMED' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED';
+  status: 'CONFIRMED' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED';
   items: OrderItem[];
   totalAmount: number;
 }

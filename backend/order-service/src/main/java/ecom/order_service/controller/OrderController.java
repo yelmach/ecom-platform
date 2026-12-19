@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -25,6 +26,7 @@ public class OrderController {
     private final OrderService orderService;
 
     @PostMapping("/checkout")
+    @ResponseStatus(HttpStatus.CREATED)
     CreateOrderResponse createOrder(@RequestHeader(value = "X-User-Id") String buyerId,
             @RequestHeader(value = "X-User-Role") String role,
             @Valid @RequestBody CreateOrderRequest request) {
@@ -33,6 +35,7 @@ public class OrderController {
     }
 
     @GetMapping
+    @ResponseStatus(HttpStatus.OK)
     CreateOrderResponse getOrder(@RequestHeader("X-User-Id") String buyerId,
             @RequestHeader("X-User-Role") String role, @RequestParam UUID checkoutId) {
         requireBuyer(buyerId, role);
