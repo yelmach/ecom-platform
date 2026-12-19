@@ -58,7 +58,7 @@ class OrderControllerTest {
     private static final String CHECKOUT_ID = "2f63b582-f5cd-4a3e-a8e0-0b2161569bef";
     private static final String ORDER_REQUEST = """
             {"checkoutId":"%s","items":[{"productId":"product-1","quantity":2,"reviewedUnitPrice":12.55}],
-             "deliveryAddress":"12 Example Street","paymentMethod":"PAY_ON_DELIVERY"}
+             "deliveryAddress":"12 Example Street"}
             """.formatted(CHECKOUT_ID);
 
     private final CartRepository carts = mock(CartRepository.class);
@@ -66,7 +66,8 @@ class OrderControllerTest {
     private final OrderRepository orders = mock(OrderRepository.class);
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(
             new OrderController(new OrderService(orders,
-                    new CheckoutValidator(new CartHelper(products), products, carts), carts, products)))
+                    new CheckoutValidator(new CartHelper(products), products, carts), carts,
+                    products)))
             .setControllerAdvice(new GlobalExceptionHandler()).build();
 
     @BeforeEach
@@ -121,7 +122,8 @@ class OrderControllerTest {
     void leavesCartAndDeductionsUntouchedWhenTheSaveOutcomeIsUnknown() throws Exception {
         setCart(new CartItem("product-1", 2));
         setProduct("12.55", 2);
-        when(orders.insert(anyList())).thenThrow(new DataAccessResourceFailureException("Order storage unavailable"));
+        when(orders.insert(anyList()))
+                .thenThrow(new DataAccessResourceFailureException("Order storage unavailable"));
 
         mvc.perform(post("/orders/checkout").header("X-User-Id", "buyer-1").header("X-User-Role", "CLIENT")
                 .contentType(MediaType.APPLICATION_JSON).content(ORDER_REQUEST))
@@ -141,7 +143,8 @@ class OrderControllerTest {
                         List.of(), "seller-1", null),
                 "mouse", new ProductDetails("mouse", "Mouse", new BigDecimal("4.00"), 1,
                         List.of(), "seller-2", null)));
-        var rejection = new MongoBulkWriteException(BulkWriteResult.acknowledged(1, 0, 0, 0, List.of(), List.of()),
+        var rejection = new MongoBulkWriteException(
+                BulkWriteResult.acknowledged(1, 0, 0, 0, List.of(), List.of()),
                 List.of(new BulkWriteError(11000, "Duplicate order", new BsonDocument(), 1)),
                 null, new ServerAddress(), Set.of());
         var submittedOrders = new ArrayList<Order>();
@@ -200,8 +203,7 @@ class OrderControllerTest {
                 .andExpect(jsonPath("$.items[0].productName").value("Saved keyboard"))
                 .andExpect(jsonPath("$.items[0].unitPrice").value(10.50))
                 .andExpect(jsonPath("$.totalAmount").value(21.00))
-                .andExpect(jsonPath("$.deliveryAddress").value("34 Saved Street"))
-                .andExpect(jsonPath("$.paymentMethod").value("PAY_ON_DELIVERY"));
+                .andExpect(jsonPath("$.deliveryAddress").value("34 Saved Street"));
         verifyNoInteractions(carts, products);
     }
 
@@ -230,12 +232,12 @@ class OrderControllerTest {
                 .andExpect(jsonPath("$.orders[0].orderId").isString())
                 .andExpect(jsonPath("$.orders[0].status").value("CONFIRMED"))
                 .andExpect(jsonPath("$.orders[0].totalAmount").value(25.10))
-                .andExpect(jsonPath("$.deliveryAddress").value("12 Example Street"))
-                .andExpect(jsonPath("$.paymentMethod").value("PAY_ON_DELIVERY"));
+                .andExpect(jsonPath("$.deliveryAddress").value("12 Example Street"));
         var persistence = inOrder(products, orders, carts);
         persistence.verify(products).deductStock(List.of(purchased));
         persistence.verify(orders).insert(anyList());
-        persistence.verify(carts).removePurchasedItems(eq("buyer-1"), eq(List.of(purchased)), any(Instant.class));
+        persistence.verify(carts).removePurchasedItems(eq("buyer-1"), eq(List.of(purchased)),
+                any(Instant.class));
     }
 
     @Test
@@ -285,15 +287,14 @@ class OrderControllerTest {
     }
 
     @Test
-    void validatesAddressPaymentMethodAndSelectedItems() throws Exception {
+    void validatesAddressAndSelectedItems() throws Exception {
         String invalidRequest = ORDER_REQUEST.replace("12 Example Street", "  ")
-                .replace("PAY_ON_DELIVERY", "CARD").replace("\"quantity\":2", "\"quantity\":1.5")
+                .replace("\"quantity\":2", "\"quantity\":1.5")
                 .replace("\"reviewedUnitPrice\":12.55", "\"reviewedUnitPrice\":0");
         mvc.perform(post("/orders/checkout").header("X-User-Id", "buyer-1").header("X-User-Role", "CLIENT")
                 .contentType(MediaType.APPLICATION_JSON).content(invalidRequest))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.details.deliveryAddress").isString())
-                .andExpect(jsonPath("$.details.paymentMethod").isString())
                 .andExpect(jsonPath("$.details['items[0].quantity']").isString())
                 .andExpect(jsonPath("$.details['items[0].reviewedUnitPrice']").isString());
     }
@@ -344,7 +345,7 @@ class OrderControllerTest {
                 {"checkoutId":"%s","items":[{"productId":"product-1","quantity":2,"reviewedUnitPrice":12.55},
                           {"productId":"empty","quantity":1,"reviewedUnitPrice":5},
                           {"productId":"low","quantity":2,"reviewedUnitPrice":5}],
-                 "deliveryAddress":"12 Example Street","paymentMethod":"PAY_ON_DELIVERY"}
+                 "deliveryAddress":"12 Example Street"}
                 """
                 .formatted(CHECKOUT_ID);
         when(products.findAll(List.of("product-1", "empty", "low"))).thenReturn(Map.of(
@@ -383,7 +384,8 @@ class OrderControllerTest {
 
     private Order savedOrder() {
         return new Order("buyer-1", CHECKOUT_ID, List.of(
-                new OrderItem("product-1", "seller-1", "Saved keyboard", null, 2, new BigDecimal("10.50"))),
+                new OrderItem("product-1", "seller-1", "Saved keyboard", null, 2,
+                        new BigDecimal("10.50"))),
                 "34 Saved Street", Instant.EPOCH);
     }
 

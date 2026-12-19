@@ -115,7 +115,6 @@ describe('Checkout review', () => {
       checkoutId: jasmine.stringMatching(/^[\da-f-]{36}$/),
       items: [{ productId: 'mouse', quantity: 1, reviewedUnitPrice: 1.23 }],
       deliveryAddress: '12 Example Street\nApartment 4',
-      paymentMethod: 'PAY_ON_DELIVERY',
     });
     expect(TestBed.inject(Location).getState()).toEqual(jasmine.objectContaining({
       selectedProductIds: ['mouse'], checkoutId: request.request.body.checkoutId,
@@ -130,7 +129,6 @@ describe('Checkout review', () => {
       items: [{ productId: 'mouse', productName: 'Mouse', quantity: 1, unitPrice: 1.23, quantityTotalPrice: 1.23 }],
       totalAmount: 1.23,
       deliveryAddress: '12 Example Street\nApartment 4',
-      paymentMethod: 'PAY_ON_DELIVERY',
       cartCleanupFailed: false,
       orders: [],
     });

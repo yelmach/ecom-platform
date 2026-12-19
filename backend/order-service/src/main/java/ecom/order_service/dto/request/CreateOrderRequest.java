@@ -15,11 +15,9 @@ import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
 public record CreateOrderRequest(
-        @NotBlank @Pattern(regexp = "[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}",
-                message = "Checkout ID must be a UUID") String checkoutId,
+        @NotBlank @Pattern(regexp = "[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", message = "Checkout ID must be a UUID") String checkoutId,
         @NotEmpty List<@NotNull @Valid Item> items,
-        @NotBlank @Size(min = 12, message = "Delivery address must be at least 12 characters") String deliveryAddress,
-        @NotNull @Pattern(regexp = "PAY_ON_DELIVERY", message = "Pay on Delivery is required") String paymentMethod) {
+        @NotBlank @Size(min = 12, message = "Delivery address must be at least 12 characters") String deliveryAddress) {
 
     public CreateOrderRequest {
         if (deliveryAddress != null) {

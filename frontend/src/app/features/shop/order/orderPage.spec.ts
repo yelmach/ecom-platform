@@ -25,7 +25,6 @@ describe('Checkout confirmation', () => {
       items: [item],
       totalAmount: 20,
       deliveryAddress: '12 Example Street',
-      paymentMethod: 'PAY_ON_DELIVERY',
       cartCleanupFailed: false,
     });
     harness.detectChanges();

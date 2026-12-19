@@ -108,7 +108,6 @@ export class CheckoutReview implements OnInit {
       checkoutId,
       items: items.map(({ productId, quantity, unitPrice }) => ({ productId, quantity, reviewedUnitPrice: unitPrice })),
       deliveryAddress: this.checkoutForm.controls.deliveryAddress.value.trim(),
-      paymentMethod: 'PAY_ON_DELIVERY',
     }).pipe(
       finalize(() => this.submitting.set(false)),
     ).subscribe({
