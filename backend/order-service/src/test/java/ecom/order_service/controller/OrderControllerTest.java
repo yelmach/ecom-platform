@@ -80,7 +80,7 @@ class OrderControllerTest {
     }
 
     @Test
-    void groupsProductsBySellerAndSavesOneConfirmedOrderPerSeller() throws Exception {
+    void groupsProductsBySellerAndSavesOneInProcessOrderPerSeller() throws Exception {
         setCart(new CartItem("product-1", 2), new CartItem("mouse", 1), new CartItem("cable", 1),
                 new CartItem("unselected", 1));
         var mouse = new ProductDetails("mouse", "Mouse", BigDecimal.valueOf(4), 3, List.of(), "seller-2",
@@ -110,7 +110,7 @@ class OrderControllerTest {
                 .andExpect(jsonPath("$.totalAmount").value(32.10));
 
         assertThat(saved).hasSize(2).allSatisfy(order -> {
-            assertThat(order.getStatus()).isEqualTo(OrderStatus.CONFIRMED);
+            assertThat(order.getStatus()).isEqualTo(OrderStatus.IN_PROCESS);
             assertThat(order.getCheckoutId()).isEqualTo(CHECKOUT_ID);
             assertThat(order.getDeliveryAddress()).isEqualTo("12 Example Street");
         });
@@ -234,7 +234,7 @@ class OrderControllerTest {
                 .andExpect(jsonPath("$.items[0].unitPrice").value(12.55))
                 .andExpect(jsonPath("$.totalAmount").value(25.10))
                 .andExpect(jsonPath("$.orders[0].orderId").isString())
-                .andExpect(jsonPath("$.orders[0].status").value("CONFIRMED"))
+                .andExpect(jsonPath("$.orders[0].status").value("IN_PROCESS"))
                 .andExpect(jsonPath("$.orders[0].totalAmount").value(25.10))
                 .andExpect(jsonPath("$.deliveryAddress").value("12 Example Street"));
         var persistence = inOrder(products, orders, carts);

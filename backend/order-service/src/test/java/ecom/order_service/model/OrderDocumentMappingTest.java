@@ -77,7 +77,7 @@ class OrderDocumentMappingTest {
         order.id = new ObjectId();
         order.buyerId = "buyer-1";
         order.items = List.of(item);
-        order.status = OrderStatus.CONFIRMED;
+        order.status = OrderStatus.IN_PROCESS;
         order.totalAmount = new BigDecimal("39.98");
         order.deliveryAddress = "123 Main Street\nApartment 4";
         order.createdAt = TIMESTAMP;
@@ -87,7 +87,7 @@ class OrderDocumentMappingTest {
         converter.write(order, bson);
 
         assertThat(bson).containsEntry("_id", order.id)
-                .containsEntry("status", "CONFIRMED")
+                .containsEntry("status", "IN_PROCESS")
                 .containsEntry("totalAmount", new Decimal128(order.totalAmount))
                 .containsEntry("deliveryAddress", order.deliveryAddress);
         assertThat(bson.getList("items", Document.class)).singleElement()

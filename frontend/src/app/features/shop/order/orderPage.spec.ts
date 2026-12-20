@@ -10,7 +10,7 @@ describe('Order history', () => {
   const mouse = { productId: 'mouse', productName: 'Mouse', quantity: 2, unitPrice: 10, quantityTotalPrice: 20 };
   const cable = { productId: 'cable', productName: 'Cable', quantity: 1, unitPrice: 5, quantityTotalPrice: 5 };
   const sellerA = {
-    orderId: 'order-a', sellerId: 'seller-a', status: 'CONFIRMED', createdAt: '2026-01-01T10:00:00Z',
+    orderId: 'order-a', sellerId: 'seller-a', status: 'IN_PROCESS', createdAt: '2026-01-01T10:00:00Z',
     items: [keyboard, mouse], totalAmount: 70,
   };
   const sellerB = { ...sellerA, orderId: 'order-b', sellerId: 'seller-b', items: [cable], totalAmount: 5 };
