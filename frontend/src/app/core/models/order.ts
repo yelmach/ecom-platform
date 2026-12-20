@@ -12,11 +12,20 @@ export interface OrderItem {
   quantityTotalPrice: number;
 }
 
+export type OrderStatus = 'IN_PROCESS' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED';
+
+export interface OrderFilters {
+  status: OrderStatus;
+  createdFrom?: string;
+  createdBefore?: string;
+}
+
 export interface SellerOrder {
   orderId: string;
   sellerId: string;
   createdAt: string;
-  status: 'IN_PROCESS' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED';
+  status: OrderStatus;
+  cancelling: boolean;
   items: OrderItem[];
   totalAmount: number;
 }

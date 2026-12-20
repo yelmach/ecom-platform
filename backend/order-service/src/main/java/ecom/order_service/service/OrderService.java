@@ -1,9 +1,11 @@
 package ecom.order_service.service;
 
 import java.time.Instant;
+import java.util.Date;
 import java.util.List;
 import java.util.UUID;
 
+import org.bson.Document;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -22,6 +24,7 @@ import ecom.order_service.helpers.CheckoutValidator;
 import ecom.order_service.helpers.CheckoutValidator.ValidatedCheckout;
 import ecom.order_service.model.CartItem;
 import ecom.order_service.model.Order;
+import ecom.order_service.model.OrderStatus;
 import ecom.order_service.repository.CartRepository;
 import ecom.order_service.repository.OrderRepository;
 import lombok.RequiredArgsConstructor;
@@ -64,18 +67,40 @@ public class OrderService {
         return CreateOrderResponse.fromOrders(orders);
     }
 
-    public Page<SellerOrder> getOrders(String userId, String role, int page, int size) {
+    public Page<SellerOrder> getOrders(String userId, String role, int page, int size, OrderStatus status,
+            Instant createdFrom, Instant createdBefore) {
         if (page < 0 || size < 1 || size > 100) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Page must be zero or greater and size must be between 1 and 100.");
         }
-        PageRequest pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
-        Page<Order> orders = switch (role) {
-            case "CLIENT" -> orderRepository.findByBuyerId(userId, pageable);
-            case "SELLER" -> orderRepository.findBySellerId(userId, pageable);
+        if (createdFrom != null && createdBefore != null && !createdFrom.isBefore(createdBefore)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "The start date must be before the end boundary.");
+        }
+
+        Document filters = switch (role) {
+            case "CLIENT" -> new Document("buyerId", userId);
+            case "SELLER" -> new Document("items.sellerId", userId)
+                    .append("items", new Document("$not",
+                            new Document("$elemMatch", new Document("sellerId", new Document("$ne", userId)))));
             default -> throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You cannot access order history.");
         };
-        return orders.map(SellerOrder::sellerOrder);
+        if (status != null) {
+            filters.append("status", status.name());
+        }
+        if (createdFrom != null || createdBefore != null) {
+            Document range = new Document();
+            if (createdFrom != null) {
+                range.append("$gte", Date.from(createdFrom));
+            }
+            if (createdBefore != null) {
+                range.append("$lt", Date.from(createdBefore));
+            }
+            filters.append("createdAt", range);
+        }
+
+        PageRequest pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
+        return orderRepository.findOrdersByFilters(filters, pageable).map(SellerOrder::sellerOrder);
     }
 
     private List<Order> saveOrders(String checkoutId, List<Order> newOrders, List<CartItem> deducted) {

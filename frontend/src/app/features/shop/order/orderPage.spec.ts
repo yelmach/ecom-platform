@@ -11,7 +11,7 @@ describe('Order history', () => {
   const cable = { productId: 'cable', productName: 'Cable', quantity: 1, unitPrice: 5, quantityTotalPrice: 5 };
   const sellerA = {
     orderId: 'order-a', sellerId: 'seller-a', status: 'IN_PROCESS', createdAt: '2026-01-01T10:00:00Z',
-    items: [keyboard, mouse], totalAmount: 70,
+    items: [keyboard, mouse], totalAmount: 70, cancelling: false,
   };
   const sellerB = { ...sellerA, orderId: 'order-b', sellerId: 'seller-b', items: [cable], totalAmount: 5 };
 
@@ -31,13 +31,13 @@ describe('Order history', () => {
   it('renders separate seller sections and appends the next page', async () => {
     const harness = await RouterTestingHarness.create('/shop/orders');
     const http = TestBed.inject(HttpTestingController);
-    http.expectOne({ method: 'GET', url: '/orders?page=0&size=20' }).flush({
+    http.expectOne({ method: 'GET', url: '/orders?page=0&size=20&status=IN_PROCESS' }).flush({
       content: [sellerA], page: { number: 0, size: 20, totalPages: 2, totalElements: 21 },
     });
     harness.detectChanges();
 
-    harness.routeNativeElement!.querySelector<HTMLButtonElement>('button')!.click();
-    http.expectOne({ method: 'GET', url: '/orders?page=1&size=20' }).flush({
+    harness.routeNativeElement!.querySelector<HTMLButtonElement>('.order-list-state button')!.click();
+    http.expectOne({ method: 'GET', url: '/orders?page=1&size=20&status=IN_PROCESS' }).flush({
       content: [sellerB], page: { number: 1, size: 20, totalPages: 2, totalElements: 21 },
     });
     harness.detectChanges();
@@ -49,18 +49,112 @@ describe('Order history', () => {
     expect(first.textContent).toContain('Mouse');
     expect(first.textContent).not.toContain('Cable');
     expect(second.textContent).toContain('Cable');
-    expect(harness.routeNativeElement!.querySelector('button')).toBeNull();
+    expect(harness.routeNativeElement!.querySelector('.order-list-state button')).toBeNull();
     http.verify();
   });
+
+  it('resets paging on filter changes and keeps the status and dates for the next page', async () => {
+    const harness = await RouterTestingHarness.create('/shop/orders');
+    const http = TestBed.inject(HttpTestingController);
+    const view = harness.routeNativeElement!;
+    const page = { number: 0, size: 20, totalPages: 2, totalElements: 21 };
+    const initial = http.expectOne('/orders?page=0&size=20&status=IN_PROCESS');
+
+    view.querySelectorAll<HTMLButtonElement>('[mat-tab-link]')[2].click();
+    expect(initial.cancelled).toBeTrue();
+    http.expectOne('/orders?page=0&size=20&status=DELIVERED').flush({ content: [], page });
+
+    const start = view.querySelector<HTMLInputElement>('input[formControlName="from"]')!;
+    const end = view.querySelector<HTMLInputElement>('input[formControlName="to"]')!;
+    start.value = '2026-12-20';
+    start.dispatchEvent(new Event('input'));
+    end.value = '2026-12-21';
+    end.dispatchEvent(new Event('input'));
+    view.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+
+    for (const number of [0, 1]) {
+      const request = http.expectOne((req) => req.url === '/orders' && req.params.get('page') === String(number));
+      expect(request.request.params.get('status')).toBe('DELIVERED');
+      expect(request.request.params.get('createdFrom')).toBe(new Date(2026, 11, 20).toISOString());
+      expect(request.request.params.get('createdBefore')).toBe(new Date(2026, 11, 22).toISOString());
+      request.flush({
+        content: [{ ...(number === 0 ? sellerA : sellerB), status: 'DELIVERED' }],
+        page: { ...page, number },
+      });
+      harness.detectChanges();
+      if (number === 0) {
+        view.querySelector<HTMLButtonElement>('.order-list-state button')!.click();
+      }
+    }
+    expect(view.querySelectorAll('.seller-order').length).toBe(2);
+    http.verify();
+  });
+
+  it('lets the seller ship an order and updates the available actions', async () => {
+    const harness = await RouterTestingHarness.create('/seller/orders');
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne('/orders?page=0&size=20&status=IN_PROCESS').flush({
+      content: [sellerA], page: { number: 0, size: 20, totalPages: 1, totalElements: 1 },
+    });
+    harness.detectChanges();
+
+    const view = harness.routeNativeElement!;
+    view.querySelector<HTMLButtonElement>('.order-actions button')!.click();
+    const change = http.expectOne({ method: 'PATCH', url: '/orders/status' });
+    expect(change.request.body).toEqual({ orderId: 'order-a', status: 'SHIPPED' });
+    change.flush({ ...sellerA, status: 'SHIPPED' });
+    const page = { number: 0, size: 20, totalPages: 1, totalElements: 1 };
+    http.expectOne('/orders?page=0&size=20&status=IN_PROCESS').flush({ content: [], page });
+    harness.detectChanges();
+    expect(view.querySelector('.seller-order')).toBeNull();
+
+    view.querySelectorAll<HTMLButtonElement>('[mat-tab-link]')[1].click();
+    http.expectOne('/orders?page=0&size=20&status=SHIPPED').flush({
+      content: [{ ...sellerA, status: 'SHIPPED' }], page,
+    });
+    harness.detectChanges();
+    expect(view.querySelector('.order-status')?.textContent).toContain('Shipped');
+    expect(view.querySelector('.order-actions')?.textContent).toContain('Mark as delivered');
+    expect(view.querySelector('.order-actions')?.textContent).not.toContain('Cancel order');
+    http.verify();
+  });
+
+  for (const route of ['/shop/orders', '/seller/orders']) {
+    it(`shows an error and removes actions for ${route} when the order is already cancelled`, async () => {
+      const harness = await RouterTestingHarness.create(route);
+      const http = TestBed.inject(HttpTestingController);
+      const page = { number: 0, size: 20, totalPages: 1, totalElements: 1 };
+      http.expectOne('/orders?page=0&size=20&status=IN_PROCESS').flush({ content: [sellerA], page });
+      harness.detectChanges();
+
+      const view = harness.routeNativeElement!;
+      const cancel = Array.from(view.querySelectorAll<HTMLButtonElement>('.order-actions button'))
+        .find((button) => button.textContent?.includes('Cancel order'))!;
+      cancel.click();
+      const request = http.expectOne({ method: 'PATCH', url: '/orders/status' });
+      expect(request.request.body).toEqual({ orderId: 'order-a', status: 'CANCELLED' });
+      request.flush(
+        { message: 'This order has already been cancelled.', details: { orderStatus: 'CANCELLED' } },
+        { status: 409, statusText: 'Conflict' },
+      );
+      harness.detectChanges();
+
+      expect(view.querySelector('.order-status')?.textContent).toContain('Cancelled');
+      expect(view.querySelector('.order-action-error')?.textContent)
+        .toContain('This order has already been cancelled.');
+      expect(view.querySelector('.order-actions')).toBeNull();
+      http.verify();
+    });
+  }
 
   it('shows checkout feedback while loading history without the checkout reference', async () => {
     const harness = await RouterTestingHarness.create();
     await TestBed.inject(Router).navigateByUrl('/shop/orders', {
-      state: { orderPlaced: true, cartCleanupFailed: true },
+      info: { orderPlaced: true, cartCleanupFailed: true },
     });
     harness.detectChanges();
     const http = TestBed.inject(HttpTestingController);
-    http.expectOne({ method: 'GET', url: '/orders?page=0&size=20' }).flush({
+    http.expectOne({ method: 'GET', url: '/orders?page=0&size=20&status=IN_PROCESS' }).flush({
       content: [sellerA], page: { number: 0, size: 20, totalPages: 1, totalElements: 1 },
     });
     harness.detectChanges();

@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -19,11 +20,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 import org.bson.BsonDocument;
+import org.bson.Document;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -43,6 +46,7 @@ import com.mongodb.ServerAddress;
 import com.mongodb.bulk.BulkWriteError;
 import com.mongodb.bulk.BulkWriteResult;
 
+import ecom.order_service.dto.request.UpdateStatusRequest;
 import ecom.order_service.dto.response.ProductDetails;
 import ecom.order_service.exception.GlobalExceptionHandler;
 import ecom.order_service.helpers.CartHelper;
@@ -56,6 +60,7 @@ import ecom.order_service.repository.CartRepository;
 import ecom.order_service.repository.OrderRepository;
 import ecom.order_service.service.CartProductClient;
 import ecom.order_service.service.OrderService;
+import ecom.order_service.service.OrderStatusService;
 
 class OrderControllerTest {
 
@@ -68,11 +73,30 @@ class OrderControllerTest {
     private final CartRepository carts = mock(CartRepository.class);
     private final CartProductClient products = mock(CartProductClient.class);
     private final OrderRepository orders = mock(OrderRepository.class);
+    private final OrderStatusService orderStatuses = mock(OrderStatusService.class);
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(
             new OrderController(new OrderService(orders,
                     new CheckoutValidator(new CartHelper(products), products, carts), carts,
-                    products)))
+                    products), orderStatuses))
             .setControllerAdvice(new GlobalExceptionHandler()).build();
+
+    @Test
+    void returnsCancelledOrderStatusInTheConflictResponse() throws Exception {
+        String orderId = "507f1f77bcf86cd799439011";
+        var request = new UpdateStatusRequest(orderId, OrderStatus.CANCELLED);
+        var conflict = new ResponseStatusException(HttpStatus.CONFLICT, "This order has already been cancelled.");
+        conflict.getBody().setProperty("orderStatus", "CANCELLED");
+        when(orderStatuses.changeStatus("seller-1", "SELLER", request)).thenThrow(conflict);
+
+        mvc.perform(patch("/orders/status").header("X-User-Id", "seller-1").header("X-User-Role", "SELLER")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"orderId":"%s","status":"CANCELLED"}
+                        """.formatted(orderId)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("This order has already been cancelled."))
+                .andExpect(jsonPath("$.details.orderStatus").value("CANCELLED"));
+    }
 
     @BeforeEach
     void returnInsertedOrders() {
@@ -265,10 +289,10 @@ class OrderControllerTest {
                 new OrderItem("mouse", "seller-2", "Mouse", null, 1, new BigDecimal("5.00"))),
                 "34 Saved Street", Instant.EPOCH);
         var pageable = PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
-        when(orders.findByBuyerId("buyer-1", pageable))
+        when(orders.findOrdersByFilters(new Document("buyerId", "buyer-1"), pageable))
                 .thenReturn(new PageImpl<>(List.of(saved, otherSeller), pageable, 2));
-        when(orders.findByBuyerId("buyer-2", pageable)).thenReturn(Page.empty(pageable));
-        when(orders.findBySellerId("seller-1", pageable))
+        when(orders.findOrdersByFilters(new Document("buyerId", "buyer-2"), pageable)).thenReturn(Page.empty(pageable));
+        when(orders.findOrdersByFilters(sellerFilters("seller-1"), pageable))
                 .thenReturn(new PageImpl<>(List.of(saved), pageable, 1));
 
         mvc.perform(get("/orders")
@@ -294,6 +318,37 @@ class OrderControllerTest {
                 .header("X-User-Id", "other-user").header("X-User-Role", "OTHER"))
                 .andExpect(status().isForbidden());
         verifyNoInteractions(carts, products);
+    }
+
+    @Test
+    void passesTheStatusAndCreationDateRangeToTheSellerQuery() throws Exception {
+        var from = Instant.parse("2026-12-20T23:00:00Z");
+        var before = Instant.parse("2026-12-22T23:00:00Z");
+        var pageable = PageRequest.of(1, 20, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
+        var filters = sellerFilters("seller-1").append("status", "SHIPPED")
+                .append("createdAt", new Document("$gte", Date.from(from)).append("$lt", Date.from(before)));
+        when(orders.findOrdersByFilters(filters, pageable)).thenReturn(Page.empty(pageable));
+
+        mvc.perform(get("/orders").header("X-User-Id", "seller-1").header("X-User-Role", "SELLER")
+                .param("page", "1").param("status", "SHIPPED")
+                .param("createdFrom", from.toString()).param("createdBefore", before.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.number").value(1));
+    }
+
+    @Test
+    void rejectsAReversedCreationDateRange() throws Exception {
+        mvc.perform(get("/orders").header("X-User-Id", "buyer-1").header("X-User-Role", "CLIENT")
+                .param("createdFrom", "2026-12-22T00:00:00Z")
+                .param("createdBefore", "2026-12-21T00:00:00Z"))
+                .andExpect(status().isBadRequest());
+        verify(orders, never()).findOrdersByFilters(any(), any());
+    }
+
+    private Document sellerFilters(String sellerId) {
+        return new Document("items.sellerId", sellerId).append("items",
+                new Document("$not", new Document("$elemMatch",
+                        new Document("sellerId", new Document("$ne", sellerId)))));
     }
 
     @Test

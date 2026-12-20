@@ -12,13 +12,13 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import ecom.product_service.dto.request.FindProductsRequest;
-import ecom.product_service.dto.request.ChangeStockRequest;
 import ecom.product_service.dto.request.ChangeStockRequest.Item;
 import ecom.product_service.dto.response.ProductResponse;
 import ecom.product_service.service.ProductService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import lombok.RequiredArgsConstructor;
 
 @RestController
@@ -38,9 +38,11 @@ public class InternalProductController {
         return ResponseEntity.noContent().build();
     }
 
-    @PostMapping("/stock/restore")
-    public ResponseEntity<Void> restoreStock(@RequestBody @NotEmpty List<@NotNull @Valid Item> items) {
-        productService.restoreStock(items);
+    @PostMapping({ "/stock/restore", "/stock/restore/{orderId}" })
+    public ResponseEntity<Void> restoreStock(
+            @PathVariable(required = false) @Pattern(regexp = "[a-fA-F0-9]{24}") String orderId,
+            @RequestBody @NotEmpty List<@NotNull @Valid Item> items) {
+        productService.restoreStock(items, orderId);
         return ResponseEntity.noContent().build();
     }
 

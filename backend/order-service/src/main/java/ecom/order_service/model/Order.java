@@ -41,6 +41,10 @@ public class Order {
     @NotNull
     OrderStatus status;
 
+    String cancellationRequestedBy;
+
+    List<OrderStatusEvent> statusHistory;
+
     @NotNull
     @Positive
     @Field(targetType = FieldType.DECIMAL128)
@@ -59,6 +63,7 @@ public class Order {
         this.checkoutId = checkoutId;
         this.items = List.copyOf(items);
         this.status = OrderStatus.IN_PROCESS;
+        this.statusHistory = List.of(new OrderStatusEvent(status, now, buyerId));
         this.totalAmount = this.items.stream()
                 .map(item -> item.getUnitPrice().multiply(BigDecimal.valueOf(item.getQuantity())))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);

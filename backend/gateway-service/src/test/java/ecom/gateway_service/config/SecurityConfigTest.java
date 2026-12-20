@@ -95,6 +95,10 @@ class SecurityConfigTest {
         expectUnauthorized("/orders", "not-a-jwt");
         expectAllowed(HttpMethod.GET, "/orders", clientToken);
         expectAllowed(HttpMethod.GET, "/orders", sellerToken);
+        String statusPath = "/orders/status";
+        webTestClient.patch().uri(statusPath).exchange().expectStatus().isUnauthorized();
+        expectAllowed(HttpMethod.PATCH, statusPath, clientToken);
+        expectAllowed(HttpMethod.PATCH, statusPath, sellerToken);
     }
 
     @Test
@@ -308,7 +312,8 @@ class SecurityConfigTest {
                     "/auth/login", "/auth/register", "/products", "/products/{id}",
                     "/users/me", "/media/images", "/media/images/{id}", "/internal/products/{id}/ownership",
                     "/media/profile", "/media/profile/{id}",
-                    "/cart", "/cart/items", "/cart/items/{id}", "/orders", "/orders/checkout"
+                    "/cart", "/cart/items", "/cart/items/{id}", "/orders", "/orders/checkout",
+                            "/orders/status"
             }, method = {
                     RequestMethod.GET, RequestMethod.POST, RequestMethod.PUT,
                     RequestMethod.PATCH, RequestMethod.DELETE

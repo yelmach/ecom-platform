@@ -1,8 +1,11 @@
 package ecom.order_service.controller;
 
+import java.time.Instant;
+
 import org.springframework.data.web.PagedModel;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -13,9 +16,12 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 import ecom.order_service.dto.request.CreateOrderRequest;
+import ecom.order_service.dto.request.UpdateStatusRequest;
 import ecom.order_service.dto.response.CreateOrderResponse;
 import ecom.order_service.dto.response.CreateOrderResponse.SellerOrder;
+import ecom.order_service.model.OrderStatus;
 import ecom.order_service.service.OrderService;
+import ecom.order_service.service.OrderStatusService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
@@ -24,6 +30,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class OrderController {
     private final OrderService orderService;
+    private final OrderStatusService orderStatusesService;
 
     @PostMapping("/checkout")
     @ResponseStatus(HttpStatus.CREATED)
@@ -41,9 +48,19 @@ public class OrderController {
     @ResponseStatus(HttpStatus.OK)
     PagedModel<SellerOrder> getOrders(@RequestHeader("X-User-Id") String userId,
             @RequestHeader("X-User-Role") String role, @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) OrderStatus status,
+            @RequestParam(required = false) Instant createdFrom,
+            @RequestParam(required = false) Instant createdBefore) {
         requireUser(userId);
-        return new PagedModel<>(orderService.getOrders(userId, role, page, size));
+        return new PagedModel<>(orderService.getOrders(userId, role, page, size, status, createdFrom, createdBefore));
+    }
+
+    @PatchMapping("/status")
+    SellerOrder changeStatus(@RequestHeader("X-User-Id") String userId,
+            @RequestHeader("X-User-Role") String role, @Valid @RequestBody UpdateStatusRequest request) {
+        requireUser(userId);
+        return orderStatusesService.changeStatus(userId, role, request);
     }
 
     private static void requireUser(String userId) {

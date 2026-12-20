@@ -1,20 +1,25 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
+import { MatTabsModule } from '@angular/material/tabs';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { SellerOrder } from '../../../core/models/order';
+import { OrderFilters, OrderStatus, SellerOrder } from '../../../core/models/order';
+import { cartErrorMessage } from '../../../core/services/cart.service';
 import { OrderService } from '../../../core/services/order.service';
 import { InfiniteScrollDirective } from '../../../shared/directives/infinite-scroll.directive';
 
 @Component({
   selector: 'app-orderPage',
-  imports: [CurrencyPipe, DatePipe, MatButton, RouterLink, InfiniteScrollDirective],
+  imports: [CurrencyPipe, DatePipe, MatButton, MatTabsModule, ReactiveFormsModule, RouterLink, InfiniteScrollDirective],
   templateUrl: './orderPage.html',
   styleUrls: ['../cart/cart-page.scss', './orderPage.scss'],
 })
 export class OrderPage implements OnInit {
   private readonly orderService = inject(OrderService);
-  private readonly navigationState = inject(Router).currentNavigation()?.extras.state;
+  private filters: OrderFilters = { status: 'IN_PROCESS' };
+  private readonly navigationState = inject(Router).currentNavigation()?.extras.info as { orderPlaced?: boolean; cartCleanupFailed?: boolean } | undefined;;
   private nextPage = 0;
   private readonly isLast = signal(false);
 
@@ -22,6 +27,21 @@ export class OrderPage implements OnInit {
   readonly orderPlaced = signal(!this.sellerView && this.navigationState?.['orderPlaced'] === true);
   readonly cartCleanupFailed = this.orderPlaced() && this.navigationState?.['cartCleanupFailed'] === true;
   readonly orders = signal<SellerOrder[]>([]);
+  readonly selectedStatus = signal<OrderStatus>('IN_PROCESS');
+  readonly dateForm = new FormGroup({
+    from: new FormControl('', { nonNullable: true }),
+    to: new FormControl('', { nonNullable: true }),
+  });
+  readonly dateError = signal('');
+  readonly statusLabels: Record<OrderStatus, string> = {
+    IN_PROCESS: 'In Process',
+    SHIPPED: 'Shipped',
+    DELIVERED: 'Delivered',
+    CANCELLED: 'Cancelled',
+  };
+  readonly statuses = Object.keys(this.statusLabels) as OrderStatus[];
+  readonly updating = signal<Record<string, boolean>>({});
+  readonly actionErrors = signal<Record<string, string>>({});
   readonly loading = signal(false);
   readonly loadError = signal(false);
   readonly canLoadMore = computed(() => !this.loading() && !this.isLast() && !this.loadError());
@@ -33,14 +53,90 @@ export class OrderPage implements OnInit {
     }
   }
 
+  selectStatus(status: OrderStatus): void {
+    if (this.selectedStatus() === status) return;
+
+    this.selectedStatus.set(status);
+    this.filters = { ...this.filters, status };
+    this.reloadOrders();
+  }
+
+  applyDates(): void {
+    const { from, to } = this.dateForm.getRawValue();
+    if (from && to && from > to) {
+      this.dateError.set('End date must be on or after the start date.');
+      return;
+    }
+
+    const createdFrom = from ? new Date(`${from}T00:00:00`) : null;
+    const createdBefore = to ? new Date(`${to}T00:00:00`) : null;
+    if ((createdFrom && Number.isNaN(createdFrom.getTime()))
+      || (createdBefore && Number.isNaN(createdBefore.getTime()))) {
+      this.dateError.set('Enter a valid date.');
+      return;
+    }
+    if (createdBefore) {
+      createdBefore.setDate(createdBefore.getDate() + 1);
+    }
+
+    this.dateError.set('');
+    this.filters = { status: this.selectedStatus() };
+    if (createdFrom) this.filters.createdFrom = createdFrom.toISOString();
+    if (createdBefore) this.filters.createdBefore = createdBefore.toISOString();
+    this.reloadOrders();
+  }
+
+  clearDates(): void {
+    this.dateForm.reset();
+    this.applyDates();
+  }
+
+  updateStatus(orderId: string, status: Exclude<OrderStatus, 'IN_PROCESS'>): void {
+    if (this.updating()[orderId]) return;
+
+    this.updating.update((pending) => ({ ...pending, [orderId]: true }));
+    this.actionErrors.update((errors) => ({ ...errors, [orderId]: '' }));
+    this.orderService.updateStatus(orderId, status).subscribe({
+      next: (updated) => {
+        this.updating.update((pending) => ({ ...pending, [orderId]: false }));
+        if (this.selectedStatus() === updated.status) {
+          this.reloadOrders();
+        } else {
+          this.selectStatus(updated.status);
+        }
+      },
+      error: (error: unknown) => {
+        this.updating.update((pending) => ({ ...pending, [orderId]: false }));
+        const message = cartErrorMessage(error, 'The order status could not be updated. Try again.');
+        this.actionErrors.update((errors) => ({ ...errors, [orderId]: message }));
+        if (error instanceof HttpErrorResponse && error.status === 409
+          && error.error?.details?.orderStatus === 'CANCELLED') {
+          this.orders.update((orders) => orders.map((order) => order.orderId === orderId
+            ? { ...order, status: 'CANCELLED', cancelling: false }
+            : order));
+        } else if (error instanceof HttpErrorResponse && [0, 409, 503].includes(error.status)) {
+          this.reloadOrders();
+        }
+      },
+    });
+  }
+
+  private reloadOrders(): void {
+    this.nextPage = 0;
+    this.orders.set([]);
+    this.isLast.set(false);
+    this.loading.set(false);
+    this.loadMore();
+  }
+
   loadMore(): void {
     if (this.loading() || this.isLast()) return;
 
     this.loading.set(true);
     this.loadError.set(false);
-    this.orderService.getOrders(this.nextPage, 20).subscribe({
+    this.orderService.getOrders(this.nextPage, 20, this.filters).subscribe({
       next: ({ content, page }) => {
-        this.orders.update((orders) => [...orders, ...content]);
+        this.orders.update((orders) => page.number === 0 ? content : [...orders, ...content]);
         this.nextPage = page.number + 1;
         this.isLast.set(this.nextPage >= page.totalPages);
         this.loading.set(false);

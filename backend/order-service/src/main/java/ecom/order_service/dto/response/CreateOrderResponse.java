@@ -22,13 +22,14 @@ public record CreateOrderResponse(List<Item> items, BigDecimal totalAmount, Stri
 
     public record SellerOrder(String orderId, String sellerId, OrderStatus status, Instant createdAt,
             List<Item> items,
-            BigDecimal totalAmount) {
+            BigDecimal totalAmount, boolean cancelling) {
         public static SellerOrder sellerOrder(Order order) {
             List<Item> items = order.getItems().stream()
                     .map(Item::fromOrderItem)
                     .toList();
             return new SellerOrder(order.getId().toHexString(), order.getItems().getFirst().getSellerId(),
-                    order.getStatus(), order.getCreatedAt(), items, order.getTotalAmount());
+                    order.getStatus(), order.getCreatedAt(), items, order.getTotalAmount(),
+                    order.getCancellationRequestedBy() != null);
         }
     }
 

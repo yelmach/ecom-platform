@@ -135,7 +135,7 @@ describe('Checkout review', () => {
     fixture.detectChanges();
     expect(navigate).toHaveBeenCalledOnceWith(['/shop/orders'], {
       replaceUrl: true,
-      state: { orderPlaced: true, cartCleanupFailed: false },
+      info: { orderPlaced: true, cartCleanupFailed: false },
     });
     http.verify();
   });

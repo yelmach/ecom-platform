@@ -115,7 +115,7 @@ export class CheckoutReview implements OnInit {
         this.completed.set(true);
         void this.router.navigate(['/shop/orders'], {
           replaceUrl: true,
-          state: { orderPlaced: true, cartCleanupFailed: response.cartCleanupFailed },
+          info: { orderPlaced: true, cartCleanupFailed: response.cartCleanupFailed },
         });
       },
       error: (error: unknown) => {
