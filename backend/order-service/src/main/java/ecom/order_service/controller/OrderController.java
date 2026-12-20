@@ -1,7 +1,6 @@
 package ecom.order_service.controller;
 
-import java.util.UUID;
-
+import org.springframework.data.web.PagedModel;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -15,6 +14,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import ecom.order_service.dto.request.CreateOrderRequest;
 import ecom.order_service.dto.response.CreateOrderResponse;
+import ecom.order_service.dto.response.CreateOrderResponse.SellerOrder;
 import ecom.order_service.service.OrderService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -30,24 +30,25 @@ public class OrderController {
     CreateOrderResponse createOrder(@RequestHeader(value = "X-User-Id") String buyerId,
             @RequestHeader(value = "X-User-Role") String role,
             @Valid @RequestBody CreateOrderRequest request) {
-        requireBuyer(buyerId, role);
+        requireUser(buyerId);
+        if (!"CLIENT".equals(role)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only buyers can access checkout orders.");
+        }
         return orderService.createOrder(buyerId, request);
     }
 
     @GetMapping
     @ResponseStatus(HttpStatus.OK)
-    CreateOrderResponse getOrder(@RequestHeader("X-User-Id") String buyerId,
-            @RequestHeader("X-User-Role") String role, @RequestParam UUID checkoutId) {
-        requireBuyer(buyerId, role);
-        return orderService.getOrder(buyerId, checkoutId.toString());
+    PagedModel<SellerOrder> getOrders(@RequestHeader("X-User-Id") String userId,
+            @RequestHeader("X-User-Role") String role, @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        requireUser(userId);
+        return new PagedModel<>(orderService.getOrders(userId, role, page, size));
     }
 
-    private static void requireBuyer(String buyerId, String role) {
-        if (buyerId == null || buyerId.isBlank()) {
+    private static void requireUser(String userId) {
+        if (userId == null || userId.isBlank()) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in to access orders.");
-        }
-        if (!"CLIENT".equals(role)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only buyers can access checkout orders.");
         }
     }
 }

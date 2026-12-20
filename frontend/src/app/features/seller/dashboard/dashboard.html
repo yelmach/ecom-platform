@@ -7,10 +7,16 @@
       </div>
     </div>
 
-    <button mat-flat-button class="create" (click)="navigateToCreate()">
-      <mat-icon>add</mat-icon>
-      Create New Product
-    </button>
+    <div class="dashboard-actions">
+      <a matButton="outlined" class="create" routerLink="/seller/orders">
+        <mat-icon>receipt_long</mat-icon>
+        Manage Orders
+      </a>
+      <button mat-flat-button class="create" (click)="navigateToCreate()">
+        <mat-icon>add</mat-icon>
+        Create New Product
+      </button>
+    </div>
   </div>
 
   <div class="products-section">

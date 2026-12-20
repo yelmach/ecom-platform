@@ -39,7 +39,8 @@ public class SecurityConfig {
         return statelessApi(http)
                 .securityMatcher(protectedEndpoints())
                 .authorizeExchange(authorize -> authorize
-                        .pathMatchers(HttpMethod.GET, CART_PATH, "/orders").hasRole(CLIENT)
+                        .pathMatchers(HttpMethod.GET, CART_PATH).hasRole(CLIENT)
+                        .pathMatchers(HttpMethod.GET, "/orders").hasAnyRole(CLIENT, SELLER)
                         .pathMatchers(HttpMethod.POST, "/cart/items").hasRole(CLIENT)
                         .pathMatchers(HttpMethod.POST, "/orders/checkout").hasRole(CLIENT)
                         .pathMatchers(HttpMethod.PATCH, CART_PATH_BY_PRODUCTID).hasRole(CLIENT)

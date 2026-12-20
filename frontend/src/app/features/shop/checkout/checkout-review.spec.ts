@@ -80,7 +80,7 @@ describe('Checkout review', () => {
     expect(view.querySelector('button[type="submit"]')).toBeNull();
   });
 
-  it('submits only the selected items and navigates to confirmation after success', () => {
+  it('submits only the selected items and navigates to order history after success', () => {
     setHistorySelection(['mouse']);
     const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
     const fixture = TestBed.createComponent(CheckoutReview);
@@ -135,7 +135,7 @@ describe('Checkout review', () => {
     fixture.detectChanges();
     expect(navigate).toHaveBeenCalledOnceWith(['/shop/orders'], {
       replaceUrl: true,
-      state: { checkoutId: request.request.body.checkoutId, cartCleanupFailed: false },
+      state: { orderPlaced: true, cartCleanupFailed: false },
     });
     http.verify();
   });

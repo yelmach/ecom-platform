@@ -1,7 +1,8 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
-import { CreateOrderRequest, CreateOrderResponse } from '../models/order';
+import { CreateOrderRequest, CreateOrderResponse, SellerOrder } from '../models/order';
+import { Page } from '../models/product';
 
 @Injectable({ providedIn: 'root' })
 export class OrderService {
@@ -11,7 +12,7 @@ export class OrderService {
     return this.http.post<CreateOrderResponse>('/orders/checkout', request);
   }
 
-  getOrder(checkoutId: string): Observable<CreateOrderResponse> {
-    return this.http.get<CreateOrderResponse>(`/orders`, { params: { checkoutId } });
+  getOrders(page: number, size: number): Observable<Page<SellerOrder>> {
+    return this.http.get<Page<SellerOrder>>('/orders', { params: { page, size } });
   }
 }

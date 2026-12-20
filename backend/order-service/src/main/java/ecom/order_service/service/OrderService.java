@@ -5,6 +5,9 @@ import java.util.List;
 import java.util.UUID;
 
 import org.springframework.dao.DataAccessException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClientException;
@@ -14,6 +17,7 @@ import com.mongodb.MongoBulkWriteException;
 
 import ecom.order_service.dto.request.CreateOrderRequest;
 import ecom.order_service.dto.response.CreateOrderResponse;
+import ecom.order_service.dto.response.CreateOrderResponse.SellerOrder;
 import ecom.order_service.helpers.CheckoutValidator;
 import ecom.order_service.helpers.CheckoutValidator.ValidatedCheckout;
 import ecom.order_service.model.CartItem;
@@ -60,12 +64,18 @@ public class OrderService {
         return CreateOrderResponse.fromOrders(orders);
     }
 
-    public CreateOrderResponse getOrder(String buyerId, String checkoutId) {
-        List<Order> orders = orderRepository.findByBuyerIdAndCheckoutIdOrderByIdAsc(buyerId, checkoutId);
-        if (orders.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Order was not found.");
+    public Page<SellerOrder> getOrders(String userId, String role, int page, int size) {
+        if (page < 0 || size < 1 || size > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Page must be zero or greater and size must be between 1 and 100.");
         }
-        return CreateOrderResponse.fromOrders(orders);
+        PageRequest pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
+        Page<Order> orders = switch (role) {
+            case "CLIENT" -> orderRepository.findByBuyerId(userId, pageable);
+            case "SELLER" -> orderRepository.findBySellerId(userId, pageable);
+            default -> throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You cannot access order history.");
+        };
+        return orders.map(SellerOrder::sellerOrder);
     }
 
     private List<Order> saveOrders(String checkoutId, List<Order> newOrders, List<CartItem> deducted) {

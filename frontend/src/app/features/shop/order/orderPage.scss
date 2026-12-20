@@ -1,0 +1,24 @@
+.cart-shell {
+  max-width: 960px;
+}
+
+.order-success {
+  background: var(--mat-sys-primary-container);
+  color: var(--mat-sys-on-primary-container);
+}
+
+.order-list {
+  display: grid;
+  gap: 16px;
+}
+
+.order-heading {
+  margin-bottom: 16px;
+  overflow-wrap: anywhere;
+}
+
+.order-list-state {
+  display: block;
+  margin-top: 16px;
+  text-align: center;
+}

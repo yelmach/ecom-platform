@@ -46,6 +46,12 @@ export const routes: Routes = [
     canActivate: [sellerGuard],
   },
   {
+    path: 'seller/orders',
+    loadComponent: () => import('./features/shop/order/orderPage').then((m) => m.OrderPage),
+    canActivate: [sellerGuard],
+    data: { sellerView: true },
+  },
+  {
     path: 'seller/create',
     loadComponent: () =>
       import('./features/seller/new-product/new-product').then((m) => m.NewProduct),

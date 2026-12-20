@@ -21,6 +21,12 @@
   white-space: nowrap;
 }
 
+.dashboard-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
 .stat-card {
   display: flex;
   align-items: center;

@@ -28,6 +28,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
@@ -255,26 +259,39 @@ class OrderControllerTest {
     }
 
     @Test
-    void returnsCheckoutConfirmationOnlyToItsBuyer() throws Exception {
+    void listsSellerOrdersSeparatelyForTheBuyerAndScopesTheSellerList() throws Exception {
         Order saved = savedOrder();
         var otherSeller = new Order("buyer-1", CHECKOUT_ID, List.of(
                 new OrderItem("mouse", "seller-2", "Mouse", null, 1, new BigDecimal("5.00"))),
                 "34 Saved Street", Instant.EPOCH);
-        when(orders.findByBuyerIdAndCheckoutIdOrderByIdAsc("buyer-1", CHECKOUT_ID))
-                .thenReturn(List.of(saved, otherSeller));
+        var pageable = PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
+        when(orders.findByBuyerId("buyer-1", pageable))
+                .thenReturn(new PageImpl<>(List.of(saved, otherSeller), pageable, 2));
+        when(orders.findByBuyerId("buyer-2", pageable)).thenReturn(Page.empty(pageable));
+        when(orders.findBySellerId("seller-1", pageable))
+                .thenReturn(new PageImpl<>(List.of(saved), pageable, 1));
 
-        mvc.perform(get("/orders").param("checkoutId", CHECKOUT_ID)
+        mvc.perform(get("/orders")
                 .header("X-User-Id", "buyer-1").header("X-User-Role", "CLIENT"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.orders[0].orderId").value(saved.getId().toHexString()))
-                .andExpect(jsonPath("$.orders[0].items[0].productName").value("Saved keyboard"))
-                .andExpect(jsonPath("$.orders[1].orderId").value(otherSeller.getId().toHexString()))
-                .andExpect(jsonPath("$.totalAmount").value(26.00));
-        mvc.perform(get("/orders").param("checkoutId", CHECKOUT_ID)
+                .andExpect(jsonPath("$.content[0].orderId").value(saved.getId().toHexString()))
+                .andExpect(jsonPath("$.content[0].sellerId").value("seller-1"))
+                .andExpect(jsonPath("$.content[0].items[0].productName").value("Saved keyboard"))
+                .andExpect(jsonPath("$.content[0].totalAmount").value(21.00))
+                .andExpect(jsonPath("$.content[1].orderId").value(otherSeller.getId().toHexString()))
+                .andExpect(jsonPath("$.page.size").value(20))
+                .andExpect(jsonPath("$.page.totalElements").value(2));
+        mvc.perform(get("/orders")
                 .header("X-User-Id", "buyer-2").header("X-User-Role", "CLIENT"))
-                .andExpect(status().isNotFound());
-        mvc.perform(get("/orders").param("checkoutId", CHECKOUT_ID)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content").isEmpty());
+        mvc.perform(get("/orders")
                 .header("X-User-Id", "seller-1").header("X-User-Role", "SELLER"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].sellerId").value("seller-1"));
+        mvc.perform(get("/orders")
+                .header("X-User-Id", "other-user").header("X-User-Role", "OTHER"))
                 .andExpect(status().isForbidden());
         verifyNoInteractions(carts, products);
     }

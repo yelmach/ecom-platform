@@ -21,6 +21,7 @@ import lombok.NoArgsConstructor;
 
 @Document(collection = "orders")
 @CompoundIndex(name = "order_buyer_created_at", def = "{'buyerId': 1, 'createdAt': -1}")
+@CompoundIndex(name = "order_seller_created_at", def = "{'items.sellerId': 1, 'createdAt': -1, '_id': -1}")
 @CompoundIndex(name = "order_buyer_checkout", def = "{'buyerId': 1, 'checkoutId': 1}")
 @CompoundIndex(name = "order_checkout_item_seller_unique", def = "{'buyerId': 1, 'checkoutId': 1, 'items.sellerId': 1}", unique = true, partialFilter = "{'checkoutId': {'$exists': true}, 'items.sellerId': {'$exists': true}}")
 @Getter

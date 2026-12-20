@@ -41,13 +41,13 @@
   align-items: center;
   gap: 8px;
 
-  a:not(.cart-link) {
+  a:not(.cart-link, .orders-link) {
     padding: 0 10px;
     font-size: small;
   }
 }
 
-.cart-link {
+.cart-link, .orders-link {
   display: grid;
   place-items: center;
   flex-shrink: 0;
@@ -106,7 +106,7 @@
     min-width: 0;
     gap: 4px;
 
-    a:not(.cart-link) {
+    a:not(.cart-link, .orders-link) {
       min-width: 0;
       padding-inline: 6px;
       white-space: normal;
