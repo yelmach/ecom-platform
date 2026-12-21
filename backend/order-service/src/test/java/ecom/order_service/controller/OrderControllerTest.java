@@ -11,6 +11,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -23,12 +24,15 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 import org.bson.BsonDocument;
 import org.bson.Document;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
@@ -37,6 +41,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.server.ResponseStatusException;
@@ -289,9 +294,9 @@ class OrderControllerTest {
                 new OrderItem("mouse", "seller-2", "Mouse", null, 1, new BigDecimal("5.00"))),
                 "34 Saved Street", Instant.EPOCH);
         var pageable = PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
-        when(orders.findOrdersByFilters(new Document("buyerId", "buyer-1"), pageable))
+        when(orders.findOrdersByFilters(new Document("buyerId", "buyer-1").append("hiddenFromBuyer", new Document("$ne", true)), pageable))
                 .thenReturn(new PageImpl<>(List.of(saved, otherSeller), pageable, 2));
-        when(orders.findOrdersByFilters(new Document("buyerId", "buyer-2"), pageable)).thenReturn(Page.empty(pageable));
+        when(orders.findOrdersByFilters(new Document("buyerId", "buyer-2").append("hiddenFromBuyer", new Document("$ne", true)), pageable)).thenReturn(Page.empty(pageable));
         when(orders.findOrdersByFilters(sellerFilters("seller-1"), pageable))
                 .thenReturn(new PageImpl<>(List.of(saved), pageable, 1));
 
@@ -349,6 +354,39 @@ class OrderControllerTest {
         return new Document("items.sellerId", sellerId).append("items",
                 new Document("$not", new Document("$elemMatch",
                         new Document("sellerId", new Document("$ne", sellerId)))));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = OrderStatus.class, names = { "DELIVERED", "CANCELLED" })
+    void hidesAFinishedOrderFromItsBuyersHistory(OrderStatus status) throws Exception {
+        Order order = savedOrder();
+        ReflectionTestUtils.setField(order, "status", status);
+        when(orders.findByIdAndBuyerId(order.getId(), "buyer-1")).thenReturn(Optional.of(order));
+
+        mvc.perform(delete("/orders/{orderId}", order.getId().toHexString())
+                .header("X-User-Id", "buyer-1").header("X-User-Role", "CLIENT"))
+                .andExpect(status().isNoContent());
+
+        verify(orders).hideFromBuyerHistory(order.getId(), "buyer-1", status);
+        verifyNoInteractions(products, carts);
+    }
+
+    @Test
+    void rejectsRemovingActiveOrdersAndOrdersOwnedByAnotherBuyer() throws Exception {
+        Order order = savedOrder();
+        when(orders.findByIdAndBuyerId(order.getId(), "buyer-1")).thenReturn(Optional.of(order));
+        when(orders.findByIdAndBuyerId(order.getId(), "buyer-2")).thenReturn(Optional.empty());
+
+        mvc.perform(delete("/orders/{orderId}", order.getId().toHexString())
+                .header("X-User-Id", "buyer-1").header("X-User-Role", "CLIENT"))
+                .andExpect(status().isConflict());
+        mvc.perform(delete("/orders/{orderId}", order.getId().toHexString())
+                .header("X-User-Id", "buyer-2").header("X-User-Role", "CLIENT"))
+                .andExpect(status().isNotFound());
+        mvc.perform(delete("/orders/{orderId}", order.getId().toHexString())
+                .header("X-User-Id", "seller-1").header("X-User-Role", "SELLER"))
+                .andExpect(status().isForbidden());
+        verify(orders, never()).hideFromBuyerHistory(any(), any(), any());
     }
 
     @Test

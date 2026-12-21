@@ -13,7 +13,11 @@ export class OrderService {
   }
 
   updateStatus(orderId: string, status: Exclude<OrderStatus, 'IN_PROCESS'>): Observable<SellerOrder> {
-    return this.http.patch<SellerOrder>(`/orders/status`, { status , orderId});
+    return this.http.patch<SellerOrder>(`/orders/status`, { status , orderId });
+  }
+
+  removeFromHistory(orderId: string): Observable<void> {
+    return this.http.delete<void>(`/orders/${orderId}`);
   }
 
   getOrders(page: number, size: number, filters: OrderFilters): Observable<Page<SellerOrder>> {

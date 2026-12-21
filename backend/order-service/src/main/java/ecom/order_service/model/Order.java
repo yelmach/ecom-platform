@@ -43,6 +43,8 @@ public class Order {
 
     String cancellationRequestedBy;
 
+    boolean hiddenFromBuyer;
+
     List<OrderStatusEvent> statusHistory;
 
     @NotNull

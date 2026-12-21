@@ -104,11 +104,6 @@ describe('Order history', () => {
     expect(change.request.body).toEqual({ orderId: 'order-a', status: 'SHIPPED' });
     change.flush({ ...sellerA, status: 'SHIPPED' });
     const page = { number: 0, size: 20, totalPages: 1, totalElements: 1 };
-    http.expectOne('/orders?page=0&size=20&status=IN_PROCESS').flush({ content: [], page });
-    harness.detectChanges();
-    expect(view.querySelector('.seller-order')).toBeNull();
-
-    view.querySelectorAll<HTMLButtonElement>('[mat-tab-link]')[1].click();
     http.expectOne('/orders?page=0&size=20&status=SHIPPED').flush({
       content: [{ ...sellerA, status: 'SHIPPED' }], page,
     });
@@ -120,7 +115,7 @@ describe('Order history', () => {
   });
 
   for (const route of ['/shop/orders', '/seller/orders']) {
-    it(`shows an error and removes actions for ${route} when the order is already cancelled`, async () => {
+    it(`shows an error and removes an already-cancelled order from In Process for ${route}`, async () => {
       const harness = await RouterTestingHarness.create(route);
       const http = TestBed.inject(HttpTestingController);
       const page = { number: 0, size: 20, totalPages: 1, totalElements: 1 };
@@ -139,13 +134,46 @@ describe('Order history', () => {
       );
       harness.detectChanges();
 
-      expect(view.querySelector('.order-status')?.textContent).toContain('Cancelled');
-      expect(view.querySelector('.order-action-error')?.textContent)
+      expect(view.querySelector('[aria-labelledby="order-order-a"]')).toBeNull();
+      expect(view.querySelector('.cancellation-error')?.textContent)
         .toContain('This order has already been cancelled.');
-      expect(view.querySelector('.order-actions')).toBeNull();
+
+      http.expectOne('/orders?page=0&size=20&status=IN_PROCESS').flush({ content: [sellerB], page });
+      harness.detectChanges();
+
+      expect(view.querySelector('[aria-labelledby="order-order-a"]')).toBeNull();
+      expect(view.querySelector('[aria-labelledby="order-order-b"]')).not.toBeNull();
+      expect(view.querySelector('.cancellation-error')?.textContent)
+        .toContain('This order has already been cancelled.');
       http.verify();
     });
   }
+
+  it('lets the buyer remove a delivered order and reloads the same tab', async () => {
+    const harness = await RouterTestingHarness.create('/shop/orders');
+    const http = TestBed.inject(HttpTestingController);
+    const page = { number: 0, size: 20, totalPages: 1, totalElements: 1 };
+    http.expectOne('/orders?page=0&size=20&status=IN_PROCESS').flush({ content: [sellerA], page });
+    harness.detectChanges();
+
+    const view = harness.routeNativeElement!;
+    expect(view.querySelector('.order-remove')).toBeNull();
+    view.querySelectorAll<HTMLButtonElement>('[mat-tab-link]')[2].click();
+    const deliveredUrl = '/orders?page=0&size=20&status=DELIVERED';
+    http.expectOne(deliveredUrl).flush({ content: [{ ...sellerA, status: 'DELIVERED' }], page });
+    harness.detectChanges();
+
+    view.querySelector<HTMLButtonElement>('.order-remove')!.click();
+    const removal = http.expectOne({ method: 'DELETE', url: '/orders/order-a' });
+    expect(removal.request.body).toBeNull();
+    removal.flush(null, { status: 204, statusText: 'No Content' });
+    http.expectOne(deliveredUrl).flush({ content: [], page });
+    harness.detectChanges();
+
+    expect(view.querySelector('.seller-order')).toBeNull();
+    expect(view.textContent).toContain('No orders match these filters.');
+    http.verify();
+  });
 
   it('shows checkout feedback while loading history without the checkout reference', async () => {
     const harness = await RouterTestingHarness.create();

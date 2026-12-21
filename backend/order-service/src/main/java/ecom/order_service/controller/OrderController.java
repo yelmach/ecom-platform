@@ -4,8 +4,10 @@ import java.time.Instant;
 
 import org.springframework.data.web.PagedModel;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -54,6 +56,17 @@ public class OrderController {
             @RequestParam(required = false) Instant createdBefore) {
         requireUser(userId);
         return new PagedModel<>(orderService.getOrders(userId, role, page, size, status, createdFrom, createdBefore));
+    }
+
+    @DeleteMapping("/{orderId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void removeFromHistory(@PathVariable String orderId, @RequestHeader("X-User-Id") String buyerId,
+            @RequestHeader("X-User-Role") String role) {
+        requireUser(buyerId);
+        if (!"CLIENT".equals(role)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only buyers can remove orders from history.");
+        }
+        orderService.removeFromHistory(buyerId, orderId);
     }
 
     @PatchMapping("/status")

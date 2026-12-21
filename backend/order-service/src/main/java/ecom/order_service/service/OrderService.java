@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.UUID;
 
 import org.bson.Document;
+import org.bson.types.ObjectId;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -79,7 +80,7 @@ public class OrderService {
         }
 
         Document filters = switch (role) {
-            case "CLIENT" -> new Document("buyerId", userId);
+            case "CLIENT" -> new Document("buyerId", userId).append("hiddenFromBuyer", new Document("$ne", true));
             case "SELLER" -> new Document("items.sellerId", userId)
                     .append("items", new Document("$not",
                             new Document("$elemMatch", new Document("sellerId", new Document("$ne", userId)))));
@@ -101,6 +102,21 @@ public class OrderService {
 
         PageRequest pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
         return orderRepository.findOrdersByFilters(filters, pageable).map(SellerOrder::sellerOrder);
+    }
+
+    public void removeFromHistory(String buyerId, String orderId) {
+        if (!ObjectId.isValid(orderId)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid order ID.");
+        }
+
+        ObjectId id = new ObjectId(orderId);
+        Order order = orderRepository.findByIdAndBuyerId(id, buyerId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order was not found."));
+        if (order.getStatus() != OrderStatus.DELIVERED && order.getStatus() != OrderStatus.CANCELLED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Only delivered or cancelled orders can be removed from history.");
+        }
+        orderRepository.hideFromBuyerHistory(id, buyerId, order.getStatus());
     }
 
     private List<Order> saveOrders(String checkoutId, List<Order> newOrders, List<CartItem> deducted) {

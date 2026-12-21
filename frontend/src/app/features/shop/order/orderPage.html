@@ -54,6 +54,10 @@
   </nav>
 
   <mat-tab-nav-panel #orderResults class="order-results">
+    @if (cancellationError(); as error) {
+      <p class="notice cancellation-error" role="alert">{{ error }}</p>
+    }
+
     <div class="order-list" [attr.aria-busy]="loading()">
       @for (order of orders(); track order.orderId) {
         <section class="panel seller-order" [attr.aria-labelledby]="'order-' + order.orderId">
@@ -96,6 +100,17 @@
             <p class="order-action-error" role="alert">{{ error }}</p>
           }
           <div class="order-controls">
+            @if (!sellerView && (order.status === 'DELIVERED' || order.status === 'CANCELLED')) {
+              <button
+                class="order-remove"
+                matButton="outlined"
+                type="button"
+                [disabled]="updating()[order.orderId]"
+                (click)="removeFromHistory(order.orderId)"
+              >
+                Remove from history
+              </button>
+            }
             @if (order.status === 'IN_PROCESS' || (sellerView && order.status === 'SHIPPED')) {
               <div class="order-actions">
                 @if (sellerView && order.status === 'IN_PROCESS' && !order.cancelling) {

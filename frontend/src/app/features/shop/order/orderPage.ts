@@ -33,6 +33,7 @@ export class OrderPage implements OnInit {
     to: new FormControl('', { nonNullable: true }),
   });
   readonly dateError = signal('');
+  readonly cancellationError = signal('');
   readonly statusLabels: Record<OrderStatus, string> = {
     IN_PROCESS: 'In Process',
     SHIPPED: 'Shipped',
@@ -56,6 +57,7 @@ export class OrderPage implements OnInit {
   selectStatus(status: OrderStatus): void {
     if (this.selectedStatus() === status) return;
 
+    this.cancellationError.set('');
     this.selectedStatus.set(status);
     this.filters = { ...this.filters, status };
     this.reloadOrders();
@@ -80,6 +82,7 @@ export class OrderPage implements OnInit {
     }
 
     this.dateError.set('');
+    this.cancellationError.set('');
     this.filters = { status: this.selectedStatus() };
     if (createdFrom) this.filters.createdFrom = createdFrom.toISOString();
     if (createdBefore) this.filters.createdBefore = createdBefore.toISOString();
@@ -94,6 +97,7 @@ export class OrderPage implements OnInit {
   updateStatus(orderId: string, status: Exclude<OrderStatus, 'IN_PROCESS'>): void {
     if (this.updating()[orderId]) return;
 
+    this.cancellationError.set('');
     this.updating.update((pending) => ({ ...pending, [orderId]: true }));
     this.actionErrors.update((errors) => ({ ...errors, [orderId]: '' }));
     this.orderService.updateStatus(orderId, status).subscribe({
@@ -108,15 +112,36 @@ export class OrderPage implements OnInit {
       error: (error: unknown) => {
         this.updating.update((pending) => ({ ...pending, [orderId]: false }));
         const message = cartErrorMessage(error, 'The order status could not be updated. Try again.');
-        this.actionErrors.update((errors) => ({ ...errors, [orderId]: message }));
         if (error instanceof HttpErrorResponse && error.status === 409
           && error.error?.details?.orderStatus === 'CANCELLED') {
-          this.orders.update((orders) => orders.map((order) => order.orderId === orderId
-            ? { ...order, status: 'CANCELLED', cancelling: false }
-            : order));
-        } else if (error instanceof HttpErrorResponse && [0, 409, 503].includes(error.status)) {
+          this.cancellationError.set(message);
+          setTimeout(() => this.cancellationError.set(''), 4000);
+          this.reloadOrders();
+          return;
+        }
+
+        this.actionErrors.update((errors) => ({ ...errors, [orderId]: message }));
+        if (error instanceof HttpErrorResponse && [0, 409, 503].includes(error.status)) {
           this.reloadOrders();
         }
+      },
+    });
+  }
+
+  removeFromHistory(orderId: string): void {
+    if (this.updating()[orderId]) return;
+
+    this.updating.update((pending) => ({ ...pending, [orderId]: true }));
+    this.actionErrors.update((errors) => ({ ...errors, [orderId]: '' }));
+    this.orderService.removeFromHistory(orderId).subscribe({
+      next: () => {
+        this.updating.update((pending) => ({ ...pending, [orderId]: false }));
+        this.reloadOrders();
+      },
+      error: (error: unknown) => {
+        this.updating.update((pending) => ({ ...pending, [orderId]: false }));
+        const message = cartErrorMessage(error, 'The order could not be removed from history. Try again.');
+        this.actionErrors.update((errors) => ({ ...errors, [orderId]: message }));
       },
     });
   }

@@ -26,6 +26,7 @@ public class SecurityConfig {
 
     private static final String SELLER = "SELLER";
     private static final String CLIENT = "CLIENT";
+    private static final String ORDER_PATH = "/orders/{orderId}";
     private static final String ORDER_STATUS_PATH = "/orders/status";
     private static final String CART_PATH = "/cart";
     private static final String CART_PATH_BY_PRODUCTID = "/cart/items/{productId}";
@@ -46,7 +47,7 @@ public class SecurityConfig {
                         .pathMatchers(HttpMethod.POST, "/orders/checkout").hasRole(CLIENT)
                         .pathMatchers(HttpMethod.PATCH, CART_PATH_BY_PRODUCTID).hasRole(CLIENT)
                         .pathMatchers(HttpMethod.PATCH, ORDER_STATUS_PATH).hasAnyRole(CLIENT, SELLER)
-                        .pathMatchers(HttpMethod.DELETE, CART_PATH, CART_PATH_BY_PRODUCTID)
+                        .pathMatchers(HttpMethod.DELETE, CART_PATH, CART_PATH_BY_PRODUCTID, ORDER_PATH)
                         .hasRole(CLIENT)
                         .pathMatchers(HttpMethod.POST, PRODUCTS_PATH, "/media/images")
                         .hasRole(SELLER)
@@ -96,7 +97,7 @@ public class SecurityConfig {
                         "/cart/items", "/orders/checkout"),
                 pathMatchers(HttpMethod.PUT, PRODUCTS_PATH_PATTERN),
                 pathMatchers(HttpMethod.DELETE, PRODUCTS_PATH_PATTERN, CART_PATH,
-                        CART_PATH_BY_PRODUCTID));
+                        CART_PATH_BY_PRODUCTID, ORDER_PATH));
     }
 
     private ServerHttpSecurity statelessApi(ServerHttpSecurity http) {
