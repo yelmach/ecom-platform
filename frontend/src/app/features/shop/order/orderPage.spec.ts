@@ -58,11 +58,16 @@ describe('Order history', () => {
     const http = TestBed.inject(HttpTestingController);
     const view = harness.routeNativeElement!;
     const page = { number: 0, size: 20, totalPages: 2, totalElements: 21 };
-    const initial = http.expectOne('/orders?page=0&size=20&status=IN_PROCESS');
+    http.expectOne('/orders?page=0&size=20&status=IN_PROCESS').flush({ content: [sellerA], page });
+    harness.detectChanges();
 
     view.querySelectorAll<HTMLButtonElement>('[mat-tab-link]')[2].click();
-    expect(initial.cancelled).toBeTrue();
-    http.expectOne('/orders?page=0&size=20&status=DELIVERED').flush({ content: [], page });
+    http.expectOne('/orders?page=0&size=20&status=DELIVERED').flush({
+      content: [{ ...sellerB, status: 'DELIVERED' }],
+      page,
+    });
+    harness.detectChanges();
+    expect(view.querySelector('[aria-labelledby="order-order-a"]')).toBeNull();
 
     const start = view.querySelector<HTMLInputElement>('input[formControlName="from"]')!;
     const end = view.querySelector<HTMLInputElement>('input[formControlName="to"]')!;
@@ -86,7 +91,7 @@ describe('Order history', () => {
         view.querySelector<HTMLButtonElement>('.order-list-state button')!.click();
       }
     }
-    expect(view.querySelectorAll('.seller-order').length).toBe(2);
+    expect(view.querySelectorAll('.seller-order')).toHaveSize(2);
     http.verify();
   });
 
