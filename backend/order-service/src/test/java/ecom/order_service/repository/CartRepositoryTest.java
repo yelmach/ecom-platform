@@ -62,6 +62,38 @@ class CartRepositoryTest {
     }
 
     @Test
+    void createsACartWithAllRedoItemsWhenNoCartExists() {
+        var items = List.of(new CartItem(PRODUCT, 2, "keyboard-revision"),
+                new CartItem("mouse", 1, "mouse-revision"));
+
+        assertThat(repository.saveRedoItems(BUYER, null, items, NOW)).isTrue();
+
+        verify(mongo).insert(new Cart(null, BUYER, items, NOW, NOW));
+        verify(mongo, never()).updateFirst(any(Query.class), any(Update.class), eq(Cart.class));
+    }
+
+    @Test
+    void returnsAConflictIfAnotherRequestAlreadyCreatedTheCart() {
+        when(mongo.insert(any(Cart.class))).thenThrow(new DuplicateKeyException("Cart already exists"));
+
+        assertThat(repository.saveRedoItems(BUYER, null, List.of(REQUESTED_ITEM), NOW)).isFalse();
+
+        verify(mongo, never()).updateFirst(any(Query.class), any(Update.class), eq(Cart.class));
+    }
+
+    @Test
+    void addsRedoItemsToAnExistingEmptyCart() {
+        var snapshot = new Cart(new ObjectId(), BUYER, List.of(), NOW, NOW);
+        when(mongo.updateFirst(any(Query.class), any(Update.class), eq(Cart.class))).thenReturn(MATCHED);
+
+        assertThat(repository.saveRedoItems(BUYER, snapshot, List.of(REQUESTED_ITEM), NOW)).isTrue();
+
+        var filter = ArgumentCaptor.forClass(Query.class);
+        verify(mongo).updateFirst(filter.capture(), any(Update.class), eq(Cart.class));
+        assertThat(filter.getValue().getQueryObject()).containsEntry("items", new Document("$size", 0));
+    }
+
+    @Test
     void incrementsOnlyTheMatchingItemIfTheTotalFitsAvailableStock() {
         when(mongo.updateFirst(any(Query.class), any(Update.class), eq(Cart.class))).thenReturn(MATCHED);
 

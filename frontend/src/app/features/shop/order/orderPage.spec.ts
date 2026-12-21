@@ -198,6 +198,10 @@ describe('Order history', () => {
     const redo = view.querySelector<HTMLButtonElement>('.order-redo')!;
     const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
     redo.click();
+    harness.detectChanges();
+    expect(redo.disabled).toBeTrue();
+    const orderPage = harness.routeDebugElement!.componentInstance as OrderPage;
+    orderPage.redoOrder('order-a');
     http.expectOne({ method: 'POST', url: '/orders/order-a/redo' }).flush({
       message: 'Some items could not be added. Your cart is unchanged.',
       details: { items: [{ productId: 'mouse', productName: 'Mouse', message: 'This product is out of stock.' }] },

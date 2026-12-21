@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -380,29 +381,71 @@ class OrderControllerTest {
     }
 
     @Test
-    void reportsDeletedAndInsufficientStockItemsWithoutWritingTheCart() throws Exception {
+    void reportsDeletedAndUnavailableItemsWithoutWritingTheCart() throws Exception {
         var order = new Order("buyer-1", CHECKOUT_ID, List.of(
                 new OrderItem("product-1", "seller-1", "Keyboard", null, 2, BigDecimal.TEN),
-                new OrderItem("deleted", "seller-1", "Mouse", null, 1, BigDecimal.ONE)),
+                new OrderItem("deleted", "seller-1", "Mouse", null, 1, BigDecimal.ONE),
+                new OrderItem("empty", "seller-1", "Cable", null, 1, BigDecimal.ONE)),
                 "12 Example Street", Instant.EPOCH);
         ReflectionTestUtils.setField(order, "status", OrderStatus.DELIVERED);
         when(orders.findByIdAndBuyerId(order.getId(), "buyer-1")).thenReturn(Optional.of(order));
         setCart(new CartItem("product-1", 1));
-        when(products.findAll(List.of("product-1", "deleted"))).thenReturn(Map.of("product-1",
-                new ProductDetails("product-1", "Keyboard", BigDecimal.TEN, 2,
+        when(products.findAll(List.of("product-1", "deleted", "empty"))).thenReturn(Map.of(
+                "product-1", new ProductDetails("product-1", "Keyboard", BigDecimal.TEN, 2,
+                        List.of(), "seller-1", null),
+                "empty", new ProductDetails("empty", "Cable", BigDecimal.ONE, 0,
                         List.of(), "seller-1", null)));
 
         mvc.perform(post("/orders/{orderId}/redo", order.getId().toHexString())
                 .header("X-User-Id", "buyer-1").header("X-User-Role", "CLIENT"))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.details.items.length()").value(2))
+                .andExpect(jsonPath("$.details.items.length()").value(3))
                 .andExpect(jsonPath("$.details.items[0].productName").value("Keyboard"))
                 .andExpect(jsonPath("$.details.items[0].message")
                         .value("Only 2 in stock. You need 3 including the items already in your cart."))
                 .andExpect(jsonPath("$.details.items[1].productName").value("Mouse"))
-                .andExpect(jsonPath("$.details.items[1].message").value("This product is no longer available."));
+                .andExpect(jsonPath("$.details.items[1].message").value("This product is no longer available."))
+                .andExpect(jsonPath("$.details.items[2].productName").value("Cable"))
+                .andExpect(jsonPath("$.details.items[2].message").value("This product is out of stock."));
 
         verify(carts, never()).saveRedoItems(any(), any(), anyList(), any(Instant.class));
+    }
+
+    @Test
+    void reportsWhenAnotherRequestCreatesTheCartBeforeSavingRedo() throws Exception {
+        Order order = savedOrder();
+        ReflectionTestUtils.setField(order, "status", OrderStatus.DELIVERED);
+        when(orders.findByIdAndBuyerId(order.getId(), "buyer-1")).thenReturn(Optional.of(order));
+        when(products.findAll(List.of("product-1"))).thenReturn(Map.of("product-1",
+                new ProductDetails("product-1", "Keyboard", BigDecimal.TEN, 2,
+                        List.of(), "seller-1", null)));
+        when(carts.saveRedoItems(eq("buyer-1"), isNull(), anyList(), any(Instant.class))).thenReturn(false);
+
+        mvc.perform(post("/orders/{orderId}/redo", order.getId().toHexString())
+                .header("X-User-Id", "buyer-1").header("X-User-Role", "CLIENT"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message")
+                        .value("Your cart changed while adding these items. Try Redo order again."));
+
+        verify(carts).saveRedoItems(eq("buyer-1"), isNull(), anyList(), any(Instant.class));
+        verify(products, never()).deductStock(anyList());
+    }
+
+    @Test
+    void rejectsRedoForHiddenOrdersAndInvalidIds() throws Exception {
+        Order order = savedOrder();
+        ReflectionTestUtils.setField(order, "status", OrderStatus.DELIVERED);
+        ReflectionTestUtils.setField(order, "hiddenFromBuyer", true);
+        when(orders.findByIdAndBuyerId(order.getId(), "buyer-1")).thenReturn(Optional.of(order));
+
+        mvc.perform(post("/orders/{orderId}/redo", order.getId().toHexString())
+                .header("X-User-Id", "buyer-1").header("X-User-Role", "CLIENT"))
+                .andExpect(status().isNotFound());
+        mvc.perform(post("/orders/{orderId}/redo", "invalid-id")
+                .header("X-User-Id", "buyer-1").header("X-User-Role", "CLIENT"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(products, carts);
     }
 
     @Test
