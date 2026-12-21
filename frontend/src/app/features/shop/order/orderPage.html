@@ -97,19 +97,39 @@
           </div>
 
           @if (actionErrors()[order.orderId]; as error) {
-            <p class="order-action-error" role="alert">{{ error }}</p>
+            <div class="order-action-error" role="alert">
+              <p>{{ error }}</p>
+              @if (redoIssues()[order.orderId]?.length) {
+                <ul>
+                  @for (issue of redoIssues()[order.orderId]; track $index) {
+                    <li>{{ issue.productName }}. {{ issue.message }}</li>
+                  }
+                </ul>
+              }
+            </div>
           }
           <div class="order-controls">
             @if (!sellerView && (order.status === 'DELIVERED' || order.status === 'CANCELLED')) {
-              <button
-                class="order-remove"
-                matButton="outlined"
-                type="button"
-                [disabled]="updating()[order.orderId]"
-                (click)="removeFromHistory(order.orderId)"
-              >
-                Remove from history
-              </button>
+              <div class="order-actions">
+                <button
+                  class="order-redo"
+                  matButton="outlined"
+                  type="button"
+                  [disabled]="updating()[order.orderId]"
+                  (click)="redoOrder(order.orderId)"
+                >
+                  Redo order
+                </button>
+                <button
+                  class="order-remove"
+                  matButton="outlined"
+                  type="button"
+                  [disabled]="updating()[order.orderId]"
+                  (click)="removeFromHistory(order.orderId)"
+                >
+                  Remove from history
+                </button>
+              </div>
             }
             @if (order.status === 'IN_PROCESS' || (sellerView && order.status === 'SHIPPED')) {
               <div class="order-actions">

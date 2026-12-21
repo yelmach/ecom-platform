@@ -20,6 +20,10 @@ export class OrderService {
     return this.http.delete<void>(`/orders/${orderId}`);
   }
 
+  redoOrder(orderId: string): Observable<void> {
+    return this.http.post<void>(`/orders/${orderId}/redo`, null);
+  }
+
   getOrders(page: number, size: number, filters: OrderFilters): Observable<Page<SellerOrder>> {
     return this.http.get<Page<SellerOrder>>('/orders', { params: { page, size, ...filters } });
   }

@@ -38,6 +38,12 @@ export interface CreateOrderResponse {
   cartCleanupFailed: boolean;
 }
 
+export interface RedoOrderIssue {
+  productId: string;
+  productName: string;
+  message: string;
+}
+
 export interface CheckoutConflictDetails {
   items: { productId: string; message: string; currentUnitPrice: number | null }[];
 }

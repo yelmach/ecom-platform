@@ -1,8 +1,11 @@
 package ecom.order_service.service;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.bson.Document;
@@ -21,10 +24,13 @@ import com.mongodb.MongoBulkWriteException;
 import ecom.order_service.dto.request.CreateOrderRequest;
 import ecom.order_service.dto.response.CreateOrderResponse;
 import ecom.order_service.dto.response.CreateOrderResponse.SellerOrder;
+import ecom.order_service.dto.response.ProductDetails;
 import ecom.order_service.helpers.CheckoutValidator;
 import ecom.order_service.helpers.CheckoutValidator.ValidatedCheckout;
+import ecom.order_service.model.Cart;
 import ecom.order_service.model.CartItem;
 import ecom.order_service.model.Order;
+import ecom.order_service.model.OrderItem;
 import ecom.order_service.model.OrderStatus;
 import ecom.order_service.repository.CartRepository;
 import ecom.order_service.repository.OrderRepository;
@@ -105,18 +111,77 @@ public class OrderService {
     }
 
     public void removeFromHistory(String buyerId, String orderId) {
-        if (!ObjectId.isValid(orderId)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid order ID.");
-        }
-
-        ObjectId id = new ObjectId(orderId);
-        Order order = orderRepository.findByIdAndBuyerId(id, buyerId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order was not found."));
+        Order order = findBuyerOrder(buyerId, orderId);
         if (order.getStatus() != OrderStatus.DELIVERED && order.getStatus() != OrderStatus.CANCELLED) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Only delivered or cancelled orders can be removed from history.");
         }
-        orderRepository.hideFromBuyerHistory(id, buyerId, order.getStatus());
+        orderRepository.hideFromBuyerHistory(order.getId(), buyerId, order.getStatus());
+    }
+
+    public void redoOrder(String buyerId, String orderId) {
+        Order order = findBuyerOrder(buyerId, orderId);
+        if (order.isHiddenFromBuyer()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Order was not found.");
+        }
+        if (order.getStatus() != OrderStatus.DELIVERED && order.getStatus() != OrderStatus.CANCELLED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Only delivered or cancelled orders can be redone.");
+        }
+
+        List<String> productIds = order.getItems().stream().map(OrderItem::getProductId).distinct().toList();
+        Map<String, ProductDetails> products = productsClient.findAll(productIds);
+        Cart cartSnapshot = cartRepository.find(buyerId);
+        Map<String, CartItem> items = new LinkedHashMap<>();
+        if (cartSnapshot != null) {
+            cartSnapshot.getItems().forEach(item -> items.put(item.getProductId(), item));
+        }
+
+        List<Map<String, String>> issues = new ArrayList<>();
+        for (OrderItem ordered : order.getItems()) {
+            String productId = ordered.getProductId();
+            CartItem inCart = items.get(productId);
+            long quantity = (long) ordered.getQuantity() + (inCart == null ? 0 : inCart.getQuantity());
+            ProductDetails product = products.get(productId);
+            String issue = redoStockIssue(product, quantity);
+            if (issue != null) {
+                issues.add(Map.of("productId", productId, "productName", ordered.getProductName(), "message", issue));
+            } else {
+                items.put(productId, new CartItem(productId, (int) quantity, UUID.randomUUID().toString()));
+            }
+        }
+
+        if (!issues.isEmpty()) {
+            var conflict = new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Some items could not be added. Your cart is unchanged.");
+            conflict.getBody().setProperty("items", issues);
+            throw conflict;
+        }
+        if (!cartRepository.saveRedoItems(buyerId, cartSnapshot, List.copyOf(items.values()), Instant.now())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Your cart changed while adding these items. Try Redo order again.");
+        }
+    }
+
+    private static String redoStockIssue(ProductDetails product, long quantity) {
+        if (product == null) {
+            return "This product is no longer available.";
+        }
+        if (product.availableQuantity() == 0) {
+            return "This product is out of stock.";
+        }
+        if (quantity > product.availableQuantity()) {
+            return "Only %d in stock. You need %d including the items already in your cart."
+                    .formatted(product.availableQuantity(), quantity);
+        }
+        return null;
+    }
+
+    private Order findBuyerOrder(String buyerId, String orderId) {
+        if (!ObjectId.isValid(orderId)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid order ID.");
+        }
+        return orderRepository.findByIdAndBuyerId(new ObjectId(orderId), buyerId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order was not found."));
     }
 
     private List<Order> saveOrders(String checkoutId, List<Order> newOrders, List<CartItem> deducted) {

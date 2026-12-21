@@ -92,6 +92,7 @@ class SecurityConfigTest {
         expectBuyerOnly(HttpMethod.DELETE, "/cart", clientToken, sellerToken);
         expectBuyerOnly(HttpMethod.DELETE, "/orders/507f1f77bcf86cd799439011", clientToken, sellerToken);
         expectBuyerOnly(HttpMethod.POST, "/orders/checkout", clientToken, sellerToken);
+        expectBuyerOnly(HttpMethod.POST, "/orders/507f1f77bcf86cd799439011/redo", clientToken, sellerToken);
         webTestClient.get().uri("/orders").exchange().expectStatus().isUnauthorized();
         expectUnauthorized("/orders", "not-a-jwt");
         expectAllowed(HttpMethod.GET, "/orders", clientToken);
@@ -314,7 +315,7 @@ class SecurityConfigTest {
                     "/users/me", "/media/images", "/media/images/{id}", "/internal/products/{id}/ownership",
                     "/media/profile", "/media/profile/{id}",
                     "/cart", "/cart/items", "/cart/items/{id}", "/orders", "/orders/checkout",
-                    "/orders/status", "/orders/{orderId}"
+                    "/orders/status", "/orders/{orderId}", "/orders/{orderId}/redo"
             }, method = {
                     RequestMethod.GET, RequestMethod.POST, RequestMethod.PUT,
                     RequestMethod.PATCH, RequestMethod.DELETE

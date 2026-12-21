@@ -5,7 +5,7 @@ import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { MatTabsModule } from '@angular/material/tabs';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { OrderFilters, OrderStatus, SellerOrder } from '../../../core/models/order';
+import { OrderFilters, OrderStatus, RedoOrderIssue, SellerOrder } from '../../../core/models/order';
 import { cartErrorMessage } from '../../../core/services/cart.service';
 import { OrderService } from '../../../core/services/order.service';
 import { InfiniteScrollDirective } from '../../../shared/directives/infinite-scroll.directive';
@@ -18,8 +18,9 @@ import { InfiniteScrollDirective } from '../../../shared/directives/infinite-scr
 })
 export class OrderPage implements OnInit {
   private readonly orderService = inject(OrderService);
+  private readonly router = inject(Router);
   private filters: OrderFilters = { status: 'IN_PROCESS' };
-  private readonly navigationState = inject(Router).currentNavigation()?.extras.info as { orderPlaced?: boolean; cartCleanupFailed?: boolean } | undefined;;
+  private readonly navigationState = this.router.currentNavigation()?.extras.info as { orderPlaced?: boolean; cartCleanupFailed?: boolean } | undefined;;
   private nextPage = 0;
   private readonly isLast = signal(false);
 
@@ -43,6 +44,7 @@ export class OrderPage implements OnInit {
   readonly statuses = Object.keys(this.statusLabels) as OrderStatus[];
   readonly updating = signal<Record<string, boolean>>({});
   readonly actionErrors = signal<Record<string, string>>({});
+  readonly redoIssues = signal<Record<string, RedoOrderIssue[]>>({});
   readonly loading = signal(false);
   readonly loadError = signal(false);
   readonly canLoadMore = computed(() => !this.loading() && !this.isLast() && !this.loadError());
@@ -128,11 +130,34 @@ export class OrderPage implements OnInit {
     });
   }
 
+  redoOrder(orderId: string): void {
+    if (this.updating()[orderId]) return;
+
+    this.updating.update((pending) => ({ ...pending, [orderId]: true }));
+    this.actionErrors.update((errors) => ({ ...errors, [orderId]: '' }));
+    this.redoIssues.update((issues) => ({ ...issues, [orderId]: [] }));
+    this.orderService.redoOrder(orderId).subscribe({
+      next: () => {
+        this.updating.update((pending) => ({ ...pending, [orderId]: false }));
+        void this.router.navigate(['/shop/cart']);
+      },
+      error: (error: unknown) => {
+        this.updating.update((pending) => ({ ...pending, [orderId]: false }));
+        const message = cartErrorMessage(error, 'The order items could not be added to your cart. Try again.');
+        this.actionErrors.update((errors) => ({ ...errors, [orderId]: message }));
+        if (error instanceof HttpErrorResponse && Array.isArray(error.error?.details?.items)) {
+          this.redoIssues.update((issues) => ({ ...issues, [orderId]: error.error.details.items }));
+        }
+      },
+    });
+  }
+
   removeFromHistory(orderId: string): void {
     if (this.updating()[orderId]) return;
 
     this.updating.update((pending) => ({ ...pending, [orderId]: true }));
     this.actionErrors.update((errors) => ({ ...errors, [orderId]: '' }));
+    this.redoIssues.update((issues) => ({ ...issues, [orderId]: [] }));
     this.orderService.removeFromHistory(orderId).subscribe({
       next: () => {
         this.updating.update((pending) => ({ ...pending, [orderId]: false }));

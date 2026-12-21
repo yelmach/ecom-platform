@@ -69,6 +69,17 @@ public class OrderController {
         orderService.removeFromHistory(buyerId, orderId);
     }
 
+    @PostMapping("/{orderId}/redo")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void redoOrder(@PathVariable String orderId, @RequestHeader("X-User-Id") String buyerId,
+            @RequestHeader("X-User-Role") String role) {
+        requireUser(buyerId);
+        if (!"CLIENT".equals(role)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only buyers can redo orders.");
+        }
+        orderService.redoOrder(buyerId, orderId);
+    }
+
     @PatchMapping("/status")
     SellerOrder changeStatus(@RequestHeader("X-User-Id") String userId,
             @RequestHeader("X-User-Role") String role, @Valid @RequestBody UpdateStatusRequest request) {

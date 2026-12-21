@@ -350,6 +350,76 @@ class OrderControllerTest {
         verify(orders, never()).findOrdersByFilters(any(), any());
     }
 
+    @Test
+    void redoesACompletedOrderIntoTheCurrentCartWithOneWrite() throws Exception {
+        Order order = savedOrder();
+        ReflectionTestUtils.setField(order, "status", OrderStatus.CANCELLED);
+        var unrelated = new CartItem("unrelated", 1, "keep-this-revision");
+        var cart = new Cart(null, "buyer-1", List.of(
+                new CartItem("product-1", 1, "previous-revision"), unrelated), null, null);
+        when(orders.findByIdAndBuyerId(order.getId(), "buyer-1")).thenReturn(Optional.of(order));
+        when(carts.find("buyer-1")).thenReturn(cart);
+        when(products.findAll(List.of("product-1"))).thenReturn(Map.of("product-1",
+                new ProductDetails("product-1", "Keyboard", BigDecimal.valueOf(20), 3,
+                        List.of(), "seller-1", null)));
+        when(carts.saveRedoItems(eq("buyer-1"), eq(cart), anyList(), any(Instant.class))).thenAnswer(invocation -> {
+            List<CartItem> items = invocation.getArgument(2);
+            assertThat(items).hasSize(2).contains(unrelated);
+            assertThat(items.getFirst().getQuantity()).isEqualTo(3);
+            assertThat(items.getFirst().getRevision()).isNotBlank().isNotEqualTo("previous-revision");
+            return true;
+        });
+
+        mvc.perform(post("/orders/{orderId}/redo", order.getId().toHexString())
+                .header("X-User-Id", "buyer-1").header("X-User-Role", "CLIENT"))
+                .andExpect(status().isNoContent());
+
+        verify(products).findAll(List.of("product-1"));
+        verify(products, never()).deductStock(anyList());
+        verify(carts).saveRedoItems(eq("buyer-1"), eq(cart), anyList(), any(Instant.class));
+    }
+
+    @Test
+    void reportsDeletedAndInsufficientStockItemsWithoutWritingTheCart() throws Exception {
+        var order = new Order("buyer-1", CHECKOUT_ID, List.of(
+                new OrderItem("product-1", "seller-1", "Keyboard", null, 2, BigDecimal.TEN),
+                new OrderItem("deleted", "seller-1", "Mouse", null, 1, BigDecimal.ONE)),
+                "12 Example Street", Instant.EPOCH);
+        ReflectionTestUtils.setField(order, "status", OrderStatus.DELIVERED);
+        when(orders.findByIdAndBuyerId(order.getId(), "buyer-1")).thenReturn(Optional.of(order));
+        setCart(new CartItem("product-1", 1));
+        when(products.findAll(List.of("product-1", "deleted"))).thenReturn(Map.of("product-1",
+                new ProductDetails("product-1", "Keyboard", BigDecimal.TEN, 2,
+                        List.of(), "seller-1", null)));
+
+        mvc.perform(post("/orders/{orderId}/redo", order.getId().toHexString())
+                .header("X-User-Id", "buyer-1").header("X-User-Role", "CLIENT"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.details.items.length()").value(2))
+                .andExpect(jsonPath("$.details.items[0].productName").value("Keyboard"))
+                .andExpect(jsonPath("$.details.items[0].message")
+                        .value("Only 2 in stock. You need 3 including the items already in your cart."))
+                .andExpect(jsonPath("$.details.items[1].productName").value("Mouse"))
+                .andExpect(jsonPath("$.details.items[1].message").value("This product is no longer available."));
+
+        verify(carts, never()).saveRedoItems(any(), any(), anyList(), any(Instant.class));
+    }
+
+    @Test
+    void rejectsRedoForAnActiveOrderOrAnotherAccount() throws Exception {
+        Order order = savedOrder();
+        when(orders.findByIdAndBuyerId(order.getId(), "buyer-1")).thenReturn(Optional.of(order));
+        when(orders.findByIdAndBuyerId(order.getId(), "buyer-2")).thenReturn(Optional.empty());
+
+        mvc.perform(post("/orders/{orderId}/redo", order.getId().toHexString())
+                .header("X-User-Id", "buyer-1").header("X-User-Role", "CLIENT")).andExpect(status().isConflict());
+        mvc.perform(post("/orders/{orderId}/redo", order.getId().toHexString())
+                .header("X-User-Id", "buyer-2").header("X-User-Role", "CLIENT")).andExpect(status().isNotFound());
+        mvc.perform(post("/orders/{orderId}/redo", order.getId().toHexString())
+                .header("X-User-Id", "seller-1").header("X-User-Role", "SELLER")).andExpect(status().isForbidden());
+        verifyNoInteractions(products, carts);
+    }
+
     private Document sellerFilters(String sellerId) {
         return new Document("items.sellerId", sellerId).append("items",
                 new Document("$not", new Document("$elemMatch",

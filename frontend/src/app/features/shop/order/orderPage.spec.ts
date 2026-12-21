@@ -180,6 +180,40 @@ describe('Order history', () => {
     http.verify();
   });
 
+  it('shows redo item issues and opens the cart after a successful retry', async () => {
+    const harness = await RouterTestingHarness.create('/shop/orders');
+    const http = TestBed.inject(HttpTestingController);
+    const page = { number: 0, size: 20, totalPages: 1, totalElements: 1 };
+    http.expectOne('/orders?page=0&size=20&status=IN_PROCESS').flush({ content: [sellerA], page });
+    harness.detectChanges();
+
+    const view = harness.routeNativeElement!;
+    expect(view.querySelector('.order-redo')).toBeNull();
+    view.querySelectorAll<HTMLButtonElement>('[mat-tab-link]')[2].click();
+    http.expectOne('/orders?page=0&size=20&status=DELIVERED').flush({
+      content: [{ ...sellerA, status: 'DELIVERED' }], page,
+    });
+    harness.detectChanges();
+
+    const redo = view.querySelector<HTMLButtonElement>('.order-redo')!;
+    const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+    redo.click();
+    http.expectOne({ method: 'POST', url: '/orders/order-a/redo' }).flush({
+      message: 'Some items could not be added. Your cart is unchanged.',
+      details: { items: [{ productId: 'mouse', productName: 'Mouse', message: 'This product is out of stock.' }] },
+    }, { status: 409, statusText: 'Conflict' });
+    harness.detectChanges();
+
+    expect(view.querySelector('.order-action-error')?.textContent).toContain('Mouse. This product is out of stock.');
+    expect(navigate).not.toHaveBeenCalled();
+
+    redo.click();
+    http.expectOne({ method: 'POST', url: '/orders/order-a/redo' })
+      .flush(null, { status: 204, statusText: 'No Content' });
+    expect(navigate).toHaveBeenCalledOnceWith(['/shop/cart']);
+    http.verify();
+  });
+
   it('shows checkout feedback while loading history without the checkout reference', async () => {
     const harness = await RouterTestingHarness.create();
     await TestBed.inject(Router).navigateByUrl('/shop/orders', {

@@ -27,6 +27,7 @@ public class SecurityConfig {
     private static final String SELLER = "SELLER";
     private static final String CLIENT = "CLIENT";
     private static final String ORDER_PATH = "/orders/{orderId}";
+    private static final String REDO_ORDER_PATH = ORDER_PATH + "/redo";
     private static final String ORDER_STATUS_PATH = "/orders/status";
     private static final String CART_PATH = "/cart";
     private static final String CART_PATH_BY_PRODUCTID = "/cart/items/{productId}";
@@ -44,7 +45,7 @@ public class SecurityConfig {
                         .pathMatchers(HttpMethod.GET, CART_PATH).hasRole(CLIENT)
                         .pathMatchers(HttpMethod.GET, "/orders").hasAnyRole(CLIENT, SELLER)
                         .pathMatchers(HttpMethod.POST, "/cart/items").hasRole(CLIENT)
-                        .pathMatchers(HttpMethod.POST, "/orders/checkout").hasRole(CLIENT)
+                        .pathMatchers(HttpMethod.POST, "/orders/checkout", REDO_ORDER_PATH).hasRole(CLIENT)
                         .pathMatchers(HttpMethod.PATCH, CART_PATH_BY_PRODUCTID).hasRole(CLIENT)
                         .pathMatchers(HttpMethod.PATCH, ORDER_STATUS_PATH).hasAnyRole(CLIENT, SELLER)
                         .pathMatchers(HttpMethod.DELETE, CART_PATH, CART_PATH_BY_PRODUCTID, ORDER_PATH)
@@ -94,7 +95,7 @@ public class SecurityConfig {
                 pathMatchers(HttpMethod.GET, "/products/me", "/users/me", CART_PATH, "/orders"),
                 pathMatchers(HttpMethod.PATCH, "/users/me", CART_PATH_BY_PRODUCTID, ORDER_STATUS_PATH),
                 pathMatchers(HttpMethod.POST, PRODUCTS_PATH, "/media/images", "/media/profile",
-                        "/cart/items", "/orders/checkout"),
+                        "/cart/items", "/orders/checkout", REDO_ORDER_PATH),
                 pathMatchers(HttpMethod.PUT, PRODUCTS_PATH_PATTERN),
                 pathMatchers(HttpMethod.DELETE, PRODUCTS_PATH_PATTERN, CART_PATH,
                         CART_PATH_BY_PRODUCTID, ORDER_PATH));
