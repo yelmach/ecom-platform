@@ -499,15 +499,45 @@ class OrderControllerTest {
     }
 
     @Test
-    void keepsTheSellerCountAndReturnsEmptyRankingsForABuyerWithoutDeliveredOrders() throws Exception {
-        when(orders.countByItemsSellerIdAndStatus("seller-1", OrderStatus.DELIVERED)).thenReturn(2L);
+    void calculatesSellerRevenueAndRanksOnlyTheirDeliveredItemsByUnitsSold() throws Exception {
+        Order newest = new Order("buyer-1", CHECKOUT_ID, List.of(
+                new OrderItem("keyboard", "seller-1", "Keyboard", "keyboards", 2, BigDecimal.TEN),
+                new OrderItem("monitor", "seller-1", "Monitor", "monitors", 1, new BigDecimal("100.00")),
+                new OrderItem("cable", "seller-2", "Cable", "accessories", 9, BigDecimal.TEN)),
+                "34 Saved Street", Instant.EPOCH.plusSeconds(100));
+        Order hidden = new Order("buyer-2", CHECKOUT_ID, List.of(
+                new OrderItem("keyboard", "seller-1", "Old keyboard name", "keyboards", 3, new BigDecimal("5.00"))),
+                "34 Saved Street", Instant.EPOCH);
+        ReflectionTestUtils.setField(newest, "status", OrderStatus.DELIVERED);
+        ReflectionTestUtils.setField(hidden, "status", OrderStatus.DELIVERED);
+        ReflectionTestUtils.setField(hidden, "hiddenFromBuyer", true);
+        when(orders.findByItemsSellerIdAndStatusOrderByCreatedAtDescIdDesc("seller-1", OrderStatus.DELIVERED))
+                .thenReturn(List.of(newest, hidden));
 
         mvc.perform(get("/orders/analytics").header("X-User-Id", "seller-1").header("X-User-Role", "SELLER"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.deliveredOrderCount").value(2))
+                .andExpect(jsonPath("$.revenue").value(135.00))
+                .andExpect(jsonPath("$.unitsSold").value(6))
+                .andExpect(jsonPath("$.bestSellingProducts.length()").value(2))
+                .andExpect(jsonPath("$.bestSellingProducts[0].productId").value("keyboard"))
+                .andExpect(jsonPath("$.bestSellingProducts[0].productName").value("Keyboard"))
+                .andExpect(jsonPath("$.bestSellingProducts[0].unitsSold").value(5))
+                .andExpect(jsonPath("$.bestSellingProducts[0].revenue").value(35.00))
+                .andExpect(jsonPath("$.bestSellingProducts[1].productId").value("monitor"))
                 .andExpect(jsonPath("$.totalSpent").doesNotHaveJsonPath())
-                .andExpect(jsonPath("$.topProducts").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.topCategories").doesNotHaveJsonPath());
+        verifyNoInteractions(products, carts);
+    }
+
+    @Test
+    void returnsEmptyRankingsForAccountsWithoutDeliveredOrders() throws Exception {
+        mvc.perform(get("/orders/analytics").header("X-User-Id", "seller-1").header("X-User-Role", "SELLER"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.deliveredOrderCount").value(0))
+                .andExpect(jsonPath("$.revenue").value(0))
+                .andExpect(jsonPath("$.unitsSold").value(0))
+                .andExpect(jsonPath("$.bestSellingProducts").isEmpty());
         mvc.perform(get("/orders/analytics").header("X-User-Id", "buyer-2").header("X-User-Role", "CLIENT"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.deliveredOrderCount").value(0))

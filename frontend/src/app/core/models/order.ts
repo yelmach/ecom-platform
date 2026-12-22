@@ -57,6 +57,18 @@ export interface BuyerOrderAnalytics {
   }[];
 }
 
+export interface SellerOrderAnalytics {
+  deliveredOrderCount: number;
+  revenue: number;
+  unitsSold: number;
+  bestSellingProducts: {
+    productId: string;
+    productName: string;
+    unitsSold: number;
+    revenue: number;
+  }[];
+}
+
 export interface CreateOrderResponse {
   items: OrderItem[];
   totalAmount: number;

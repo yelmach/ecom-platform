@@ -30,6 +30,7 @@ import ecom.order_service.dto.response.CreateOrderResponse.SellerOrder;
 import ecom.order_service.dto.response.OrderAnalyticsResponse;
 import ecom.order_service.dto.response.OrderAnalyticsResponse.CategoryRanking;
 import ecom.order_service.dto.response.OrderAnalyticsResponse.ProductRanking;
+import ecom.order_service.dto.response.OrderAnalyticsResponse.SellerProductRanking;
 import ecom.order_service.dto.response.ProductDetails;
 import ecom.order_service.helpers.CheckoutValidator;
 import ecom.order_service.helpers.CheckoutValidator.ValidatedCheckout;
@@ -122,12 +123,12 @@ public class OrderService {
         return switch (role) {
             case "CLIENT" -> buyerAnalytics(
                     orderRepository.findByBuyerIdAndStatusOrderByCreatedAtDescIdDesc(userId, OrderStatus.DELIVERED));
-            case "SELLER" -> new OrderAnalyticsResponse(
-                    orderRepository.countByItemsSellerIdAndStatus(userId, OrderStatus.DELIVERED), null, null, null);
+            case "SELLER" -> sellerAnalytics(userId,
+                    orderRepository.findByItemsSellerIdAndStatusOrderByCreatedAtDescIdDesc(userId, OrderStatus.DELIVERED));
             default -> throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You cannot access order analytics.");
         };
     }
-    
+
     private static OrderAnalyticsResponse buyerAnalytics(List<Order> orders) {
         BigDecimal totalSpent = BigDecimal.ZERO;
         Map<String, ProductRanking> products = new HashMap<>();
@@ -136,13 +137,7 @@ public class OrderService {
         for (Order order : orders) {
             totalSpent = totalSpent.add(order.getTotalAmount());
             for (OrderItem item : order.getItems()) {
-                BigDecimal quantityTotalPrice = item.getUnitPrice().multiply(BigDecimal.valueOf(item.getQuantity()));
-                ProductRanking purchase = new ProductRanking(item.getProductId(), item.getProductName(), item.getQuantity(), quantityTotalPrice);
-                // merge : checks if the product id already exist in the map 
-                products.merge(item.getProductId(), purchase, (current, added) ->
-                        new ProductRanking(current.productId(), current.productName(),
-                                current.unitsPurchased() + added.unitsPurchased(),
-                                current.totalSpent().add(added.totalSpent())));
+                addProductRanking(products, item, itemTotal(item));
                 // Count units per category, including items without a saved category.
                 String category = item.getCategory();
                 categories.merge(category == null || category.isBlank() ? "uncategorized" : category,
@@ -150,18 +145,58 @@ public class OrderService {
             }
         }
 
-        List<ProductRanking> topProducts = products.values().stream()
-                .sorted(Comparator.comparingLong(ProductRanking::unitsPurchased).reversed()
-                        .thenComparing(ProductRanking::productId))
-                .limit(ANALYTICS_RANKING_LIMIT)
-                .toList();
         List<CategoryRanking> topCategories = categories.entrySet().stream()
                 .map(entry -> new CategoryRanking(entry.getKey(), entry.getValue()))
                 .sorted(Comparator.comparingLong(CategoryRanking::unitsPurchased).reversed()
                         .thenComparing(CategoryRanking::category))
                 .limit(ANALYTICS_RANKING_LIMIT)
                 .toList();
-        return new OrderAnalyticsResponse(orders.size(), totalSpent, topProducts, topCategories);
+        return new OrderAnalyticsResponse(orders.size(), totalSpent, rankProducts(products), topCategories,
+                null, null, null);
+    }
+
+    private static OrderAnalyticsResponse sellerAnalytics(String sellerId, List<Order> orders) {
+        BigDecimal revenue = BigDecimal.ZERO;
+        long unitsSold = 0;
+        Map<String, ProductRanking> products = new HashMap<>();
+        for (Order order : orders) {
+            for (OrderItem item : order.getItems()) {
+                if (!sellerId.equals(item.getSellerId())) {
+                    continue;
+                }
+                BigDecimal quantityTotalPrice = itemTotal(item);
+                revenue = revenue.add(quantityTotalPrice);
+                unitsSold += item.getQuantity();
+                addProductRanking(products, item, quantityTotalPrice);
+            }
+        }
+
+        List<SellerProductRanking> bestSellingProducts = rankProducts(products).stream()
+                .map(product -> new SellerProductRanking(product.productId(), product.productName(),
+                        product.unitsPurchased(), product.totalSpent()))
+                .toList();
+        return new OrderAnalyticsResponse(orders.size(), null, null, null, revenue, unitsSold, bestSellingProducts);
+    }
+
+    private static BigDecimal itemTotal(OrderItem item) {
+        return item.getUnitPrice().multiply(BigDecimal.valueOf(item.getQuantity()));
+    }
+
+    private static void addProductRanking(Map<String, ProductRanking> products, OrderItem item, BigDecimal lineTotal) {
+        var purchase = new ProductRanking(item.getProductId(), item.getProductName(), item.getQuantity(), lineTotal);
+        // Orders arrive newest first, so keep the name from the newest purchase.
+        products.merge(item.getProductId(), purchase, (current, added) ->
+                new ProductRanking(current.productId(), current.productName(),
+                        current.unitsPurchased() + added.unitsPurchased(),
+                        current.totalSpent().add(added.totalSpent())));
+    }
+
+    private static List<ProductRanking> rankProducts(Map<String, ProductRanking> products) {
+        return products.values().stream()
+                .sorted(Comparator.comparingLong(ProductRanking::unitsPurchased).reversed()
+                        .thenComparing(ProductRanking::productId))
+                .limit(ANALYTICS_RANKING_LIMIT)
+                .toList();
     }
 
     public SellerOrder getOrderDetails(String userId, String role, String orderId) {

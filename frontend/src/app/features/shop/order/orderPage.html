@@ -40,7 +40,9 @@
     <p class="notice" role="alert">Some purchased items may still be in your cart.</p>
   }
 
-  @if (!sellerView) {
+  @if (sellerView) {
+    <app-seller-analytics />
+  } @else {
     <app-buyer-analytics />
   }
 

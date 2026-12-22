@@ -21,7 +21,7 @@ public interface OrderRepository extends MongoRepository<Order, ObjectId> {
 
     List<Order> findByBuyerIdAndStatusOrderByCreatedAtDescIdDesc(String buyerId, OrderStatus status);
 
-    long countByItemsSellerIdAndStatus(String sellerId, OrderStatus status);
+    List<Order> findByItemsSellerIdAndStatusOrderByCreatedAtDescIdDesc(String sellerId, OrderStatus status);
 
     @Query("{ '_id': ?0, 'buyerId': ?1, 'status': ?2 }")
     @Update("{ '$set': { 'hiddenFromBuyer': true } }")

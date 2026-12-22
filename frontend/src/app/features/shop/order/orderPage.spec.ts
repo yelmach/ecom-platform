@@ -61,6 +61,47 @@ describe('Order history', () => {
     expect(view.querySelector('app-buyer-analytics .ranking')?.textContent).toContain('2 units');
     expect(view.querySelector('app-buyer-analytics .categories')?.textContent).toContain('Mouse');
     expect(view.querySelectorAll('app-buyer-analytics .bar')).toHaveSize(3);
+    expect(view.querySelector('app-seller-analytics')).toBeNull();
+    expect(view.querySelector('.seller-order')).not.toBeNull();
+    http.verify();
+  });
+
+  async function openSellerOrders(): Promise<RouterTestingHarness> {
+    const harness = await RouterTestingHarness.create('/seller/orders');
+    TestBed.inject(HttpTestingController).expectOne('/orders/analytics').flush({
+      deliveredOrderCount: 0, revenue: 0, unitsSold: 0, bestSellingProducts: [],
+    });
+    return harness;
+  }
+
+  it('shows seller totals and best-selling products alongside the order list', async () => {
+    const harness = await RouterTestingHarness.create('/seller/orders');
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne({ method: 'GET', url: '/orders/analytics' }).flush({
+      deliveredOrderCount: 1,
+      revenue: 70,
+      unitsSold: 3,
+      bestSellingProducts: [
+        { productId: 'mouse', productName: 'Mouse', unitsSold: 2, revenue: 20 },
+        { productId: 'keyboard', productName: 'Keyboard', unitsSold: 1, revenue: 50 },
+      ],
+    });
+    http.expectOne('/orders?page=0&size=20&status=IN_PROCESS').flush({
+      content: [sellerA], page: { number: 0, size: 20, totalPages: 1, totalElements: 1 },
+    });
+    harness.detectChanges();
+
+    const view = harness.routeNativeElement!;
+    const analytics = view.querySelector('app-seller-analytics')!;
+    const [revenue, unitsSold] = analytics.querySelectorAll('.sales-summary dd');
+    expect(revenue.textContent).toContain('70.00');
+    expect(unitsSold.textContent?.trim()).toBe('3');
+    const rows = analytics.querySelectorAll('.ranking li');
+    expect(rows[0].textContent).toContain('Mouse');
+    expect(rows[0].textContent).toContain('2 units');
+    expect(rows[0].querySelector('meter')?.value).toBe(2);
+    expect(rows[1].querySelector('meter')?.value).toBe(1);
+    expect(view.querySelector('app-buyer-analytics')).toBeNull();
     expect(view.querySelector('.seller-order')).not.toBeNull();
     http.verify();
   });
@@ -174,7 +215,7 @@ describe('Order history', () => {
   });
 
   it('lets the seller ship an order and updates the available actions', async () => {
-    const harness = await RouterTestingHarness.create('/seller/orders');
+    const harness = await openSellerOrders();
     const http = TestBed.inject(HttpTestingController);
     http.expectOne('/orders?page=0&size=20&status=IN_PROCESS').flush({
       content: [sellerA], page: { number: 0, size: 20, totalPages: 1, totalElements: 1 },
@@ -183,7 +224,7 @@ describe('Order history', () => {
 
     const view = harness.routeNativeElement!;
     expect(view.querySelector('app-buyer-analytics')).toBeNull();
-    http.expectNone('/orders/analytics');
+    expect(view.querySelector('app-seller-analytics')?.textContent).toContain('No delivered sales yet.');
     view.querySelector<HTMLButtonElement>('.order-actions button')!.click();
     http.expectNone('/orders/order-a');
     const change = http.expectOne({ method: 'PATCH', url: '/orders/status' });
@@ -204,7 +245,7 @@ describe('Order history', () => {
     it(`shows an error and removes an already-cancelled order from In Process for ${route}`, async () => {
       const harness = route === '/shop/orders'
         ? await openBuyerOrders()
-        : await RouterTestingHarness.create(route);
+        : await openSellerOrders();
       const http = TestBed.inject(HttpTestingController);
       const page = { number: 0, size: 20, totalPages: 1, totalElements: 1 };
       http.expectOne('/orders?page=0&size=20&status=IN_PROCESS').flush({ content: [sellerA], page });
