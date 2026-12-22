@@ -1,0 +1,61 @@
+<header class="dialog-heading">
+  <h2 mat-dialog-title>Order details</h2>
+  <button mat-icon-button mat-dialog-close type="button" aria-label="Close order details">
+    <mat-icon aria-hidden="true">close</mat-icon>
+  </button>
+</header>
+
+<mat-dialog-content>
+  @if (order(); as details) {
+    <div class="order-meta">
+      <span class="order-status">{{ details.cancelling ? 'Cancelling' : statusLabels[details.status] }}</span>
+    </div>
+
+    <section class="order-card" aria-labelledby="order-delivery-heading">
+      <h3 id="order-delivery-heading">Delivery address</h3>
+      <p class="delivery-address">{{ details.deliveryAddress || 'No delivery address available.' }}</p>
+    </section>
+
+    <section class="order-card" aria-labelledby="order-items-heading">
+      <h3 id="order-items-heading">Items</h3>
+      <ul class="order-items">
+        @for (item of details.items; track item.productId) {
+          <li>
+            <div>
+              <strong>{{ item.productName }}</strong>
+              <span class="secondary">
+                {{ item.quantity }} × {{ item.unitPrice | currency: 'MAD' : 'code' }}
+              </span>
+            </div>
+            <span>{{ item.quantityTotalPrice | currency:'MAD':'code' }}</span>
+          </li>
+        }
+      </ul>
+      <div class="order-total">
+        <span>Order total</span>
+        <strong>{{ details.totalAmount | currency:'MAD':'code' }}</strong>
+      </div>
+    </section>
+
+    <section class="order-card" aria-labelledby="order-timeline-heading">
+      <h3 id="order-timeline-heading">Status timeline</h3>
+      @if (details.timeline?.length) {
+        <ol class="timeline">
+          @for (event of details.timeline; track $index) {
+            <li>
+              <strong>{{ event.status === 'IN_PROCESS' ? 'Order placed' : statusLabels[event.status] }}</strong>
+              <time class="secondary" [attr.datetime]="event.changedAt">{{ event.changedAt | date:'medium' }}</time>
+            </li>
+          }
+        </ol>
+      } @else {
+        <p class="secondary">No status history available.</p>
+      }
+    </section>
+  } @else if (error()) {
+    <p class="order-error" role="alert">{{ error() }}</p>
+    <button matButton="outlined" type="button" (click)="loadOrder()">Retry</button>
+  } @else {
+    <output>Loading order details…</output>
+  }
+</mat-dialog-content>

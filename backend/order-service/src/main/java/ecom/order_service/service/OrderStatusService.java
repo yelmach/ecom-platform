@@ -32,8 +32,8 @@ public class OrderStatusService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid order ID.");
         }
 
-        ObjectId orederId = new ObjectId(request.orderId());
-        Order order = findOwnedOrder(orederId, userId, role);
+        ObjectId orderId = new ObjectId(request.orderId());
+        Order order = findOwnedOrder(orderId, userId, role);
 
         if (request.status() == OrderStatus.CANCELLED) {
             return cancel(order, userId, role);
@@ -48,7 +48,7 @@ public class OrderStatusService {
             case DELIVERED -> OrderStatus.SHIPPED;
             default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported target order status.");
         };
-        Order updated = orderStatusRepository.changeStatus(orederId, expected, request.status(), userId, null)
+        Order updated = orderStatusRepository.changeStatus(orderId, expected, request.status(), null)
                 .orElseThrow(OrderStatusService::statusConflict);
         return SellerOrder.sellerOrder(updated);
     }
@@ -56,7 +56,8 @@ public class OrderStatusService {
     private SellerOrder cancel(Order order, String userId, String role) {
         ObjectId orderId = order.getId();
         if (order.getStatus() == OrderStatus.IN_PROCESS && order.getCancellationRequestedBy() == null) {
-            order = orderStatusRepository.startCancellation(orderId, userId).orElseGet(() -> findOwnedOrder(orderId, userId, role));
+            order = orderStatusRepository.startCancellation(orderId, userId)
+                    .orElseGet(() -> findOwnedOrder(orderId, userId, role));
         }
         if (order.getStatus() == OrderStatus.CANCELLED) {
             var conflict = new ResponseStatusException(HttpStatus.CONFLICT, "This order has already been cancelled.");
@@ -78,7 +79,7 @@ public class OrderStatusService {
         }
 
         Order updated = orderStatusRepository.changeStatus(orderId, OrderStatus.IN_PROCESS, OrderStatus.CANCELLED,
-                requester, requester).orElseGet(() -> findCompletedCancellation(orderId, userId, role));
+                requester).orElseGet(() -> findCompletedCancellation(orderId, userId, role));
         return SellerOrder.sellerOrder(updated);
     }
 

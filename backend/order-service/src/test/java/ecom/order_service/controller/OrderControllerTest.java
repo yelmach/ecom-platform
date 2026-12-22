@@ -62,6 +62,7 @@ import ecom.order_service.model.CartItem;
 import ecom.order_service.model.Order;
 import ecom.order_service.model.OrderItem;
 import ecom.order_service.model.OrderStatus;
+import ecom.order_service.model.OrderStatusEvent;
 import ecom.order_service.repository.CartRepository;
 import ecom.order_service.repository.OrderRepository;
 import ecom.order_service.service.CartProductClient;
@@ -266,6 +267,8 @@ class OrderControllerTest {
                 .andExpect(jsonPath("$.orders[0].orderId").isString())
                 .andExpect(jsonPath("$.orders[0].status").value("IN_PROCESS"))
                 .andExpect(jsonPath("$.orders[0].totalAmount").value(25.10))
+                .andExpect(jsonPath("$.orders[0].deliveryAddress").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.orders[0].timeline").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.deliveryAddress").value("12 Example Street"));
         var persistence = inOrder(products, orders, carts);
         persistence.verify(products).deductStock(List.of(purchased));
@@ -308,6 +311,8 @@ class OrderControllerTest {
                 .andExpect(jsonPath("$.content[0].sellerId").value("seller-1"))
                 .andExpect(jsonPath("$.content[0].items[0].productName").value("Saved keyboard"))
                 .andExpect(jsonPath("$.content[0].totalAmount").value(21.00))
+                .andExpect(jsonPath("$.content[0].deliveryAddress").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.content[0].timeline").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.content[1].orderId").value(otherSeller.getId().toHexString()))
                 .andExpect(jsonPath("$.page.size").value(20))
                 .andExpect(jsonPath("$.page.totalElements").value(2));
@@ -461,6 +466,56 @@ class OrderControllerTest {
         mvc.perform(post("/orders/{orderId}/redo", order.getId().toHexString())
                 .header("X-User-Id", "seller-1").header("X-User-Role", "SELLER")).andExpect(status().isForbidden());
         verifyNoInteractions(products, carts);
+    }
+
+    @Test
+    void returnsSavedOrderDetailsAndChronologicalTimeline() throws Exception {
+        Order order = savedOrder();
+        ReflectionTestUtils.setField(order, "status", OrderStatus.DELIVERED);
+        ReflectionTestUtils.setField(order, "statusHistory", List.of(
+                new OrderStatusEvent(OrderStatus.DELIVERED, Instant.EPOCH.plusSeconds(200)),
+                new OrderStatusEvent(OrderStatus.SHIPPED, Instant.EPOCH.plusSeconds(100))));
+        when(orders.findByIdAndBuyerId(order.getId(), "buyer-1")).thenReturn(Optional.of(order));
+
+        mvc.perform(get("/orders/{orderId}", order.getId().toHexString())
+                .header("X-User-Id", "buyer-1").header("X-User-Role", "CLIENT"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("DELIVERED"))
+                .andExpect(jsonPath("$.deliveryAddress").value("34 Saved Street"))
+                .andExpect(jsonPath("$.items[0].productName").value("Saved keyboard"))
+                .andExpect(jsonPath("$.items[0].quantityTotalPrice").value(21.0))
+                .andExpect(jsonPath("$.totalAmount").value(21.0))
+                .andExpect(jsonPath("$.timeline.length()").value(2))
+                .andExpect(jsonPath("$.timeline[0].status").value("SHIPPED"))
+                .andExpect(jsonPath("$.timeline[0].changedAt").isNotEmpty())
+                .andExpect(jsonPath("$.timeline[0].actorRole").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.timeline[0].actorId").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.timeline[1].status").value("DELIVERED"));
+
+        verifyNoInteractions(products, carts);
+    }
+
+    @Test
+    void protectsOrderDetailsAndLetsTheSellerViewAnOrderHiddenByTheBuyer() throws Exception {
+        Order order = savedOrder();
+        ReflectionTestUtils.setField(order, "hiddenFromBuyer", true);
+        ReflectionTestUtils.setField(order, "statusHistory", null);
+        when(orders.findByIdAndBuyerId(order.getId(), "buyer-1")).thenReturn(Optional.of(order));
+        when(orders.findById(order.getId())).thenReturn(Optional.of(order));
+        String id = order.getId().toHexString();
+
+        mvc.perform(get("/orders/{orderId}", id)
+                .header("X-User-Id", "buyer-1").header("X-User-Role", "CLIENT")).andExpect(status().isNotFound());
+        mvc.perform(get("/orders/{orderId}", id)
+                .header("X-User-Id", "buyer-2").header("X-User-Role", "CLIENT")).andExpect(status().isNotFound());
+        mvc.perform(get("/orders/{orderId}", id)
+                .header("X-User-Id", "seller-2").header("X-User-Role", "SELLER")).andExpect(status().isNotFound());
+        mvc.perform(get("/orders/{orderId}", id)
+                .header("X-User-Id", "seller-1").header("X-User-Role", "SELLER"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.timeline").isEmpty());
+        mvc.perform(get("/orders/{orderId}", "invalid-id")
+                .header("X-User-Id", "seller-1").header("X-User-Role", "SELLER")).andExpect(status().isBadRequest());
     }
 
     private Document sellerFilters(String sellerId) {

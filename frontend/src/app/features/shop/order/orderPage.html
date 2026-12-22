@@ -61,9 +61,15 @@
     <div class="order-list" [attr.aria-busy]="loading()">
       @for (order of orders(); track order.orderId) {
         <section class="panel seller-order" [attr.aria-labelledby]="'order-' + order.orderId">
+          <button
+            class="order-card-trigger"
+            type="button"
+            [attr.aria-label]="'Open details for order ' + order.orderId"
+            aria-haspopup="dialog"
+            (click)="openOrderDetails(order.orderId)"
+          ></button>
           <header class="order-heading">
             <div>
-              <h2 [id]="'order-' + order.orderId">Order</h2>
               <p class="secondary">
                 <time [attr.datetime]="order.createdAt">{{
                   order.createdAt | date: 'mediumDate'
@@ -78,21 +84,14 @@
           <ul class="items">
             @for (item of order.items; track item.productId) {
               <li class="review-line panel">
-                <div class="item-info">
-                  <strong>{{ item.productName }}</strong>
-                  <p class="secondary">
-                    {{ item.quantity }} × {{ item.unitPrice | currency: 'MAD' : 'code' }}
-                  </p>
-                </div>
-                <strong class="line-total">{{
-                  item.quantityTotalPrice | currency: 'MAD' : 'code'
-                }}</strong>
+                <strong>{{ item.productName }}</strong>
+                <span>{{ item.quantity }} {{ item.quantity === 1 ? 'unit' : 'units' }}</span>
               </li>
             }
           </ul>
 
           <div class="summary-row selected-total">
-            <span>Subtotal</span>
+            <span>Order total</span>
             <strong>{{ order.totalAmount | currency: 'MAD' : 'code' }}</strong>
           </div>
 

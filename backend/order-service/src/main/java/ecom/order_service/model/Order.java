@@ -65,7 +65,7 @@ public class Order {
         this.checkoutId = checkoutId;
         this.items = List.copyOf(items);
         this.status = OrderStatus.IN_PROCESS;
-        this.statusHistory = List.of(new OrderStatusEvent(status, now, buyerId));
+        this.statusHistory = List.of(new OrderStatusEvent(status, now));
         this.totalAmount = this.items.stream()
                 .map(item -> item.getUnitPrice().multiply(BigDecimal.valueOf(item.getQuantity())))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);

@@ -14,6 +14,13 @@ export interface OrderItem {
 
 export type OrderStatus = 'IN_PROCESS' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED';
 
+export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
+  IN_PROCESS: 'In Process',
+  SHIPPED: 'Shipped',
+  DELIVERED: 'Delivered',
+  CANCELLED: 'Cancelled',
+};
+
 export interface OrderFilters {
   status: OrderStatus;
   createdFrom?: string;
@@ -28,6 +35,11 @@ export interface SellerOrder {
   cancelling: boolean;
   items: OrderItem[];
   totalAmount: number;
+  deliveryAddress?: string;
+  timeline?: {
+    status: OrderStatus;
+    changedAt: string;
+  }[];
 }
 
 export interface CreateOrderResponse {

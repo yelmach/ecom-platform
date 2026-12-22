@@ -58,6 +58,14 @@ public class OrderController {
         return new PagedModel<>(orderService.getOrders(userId, role, page, size, status, createdFrom, createdBefore));
     }
 
+    @GetMapping("/{orderId}")
+    @ResponseStatus(HttpStatus.OK)
+    SellerOrder getOrderDetails(@PathVariable String orderId, @RequestHeader("X-User-Id") String userId,
+            @RequestHeader("X-User-Role") String role) {
+        requireUser(userId);
+        return orderService.getOrderDetails(userId, role, orderId);
+    }
+
     @DeleteMapping("/{orderId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void removeFromHistory(@PathVariable String orderId, @RequestHeader("X-User-Id") String buyerId,

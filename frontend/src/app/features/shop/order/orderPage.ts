@@ -3,12 +3,14 @@ import { CurrencyPipe, DatePipe } from '@angular/common';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
 import { MatTabsModule } from '@angular/material/tabs';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { OrderFilters, OrderStatus, RedoOrderIssue, SellerOrder } from '../../../core/models/order';
+import { ORDER_STATUS_LABELS, OrderFilters, OrderStatus, RedoOrderIssue, SellerOrder } from '../../../core/models/order';
 import { cartErrorMessage } from '../../../core/services/cart.service';
 import { OrderService } from '../../../core/services/order.service';
 import { InfiniteScrollDirective } from '../../../shared/directives/infinite-scroll.directive';
+import { OrderDetailsDialog } from './order-details-dialog';
 
 @Component({
   selector: 'app-orderPage',
@@ -18,6 +20,7 @@ import { InfiniteScrollDirective } from '../../../shared/directives/infinite-scr
 })
 export class OrderPage implements OnInit {
   private readonly orderService = inject(OrderService);
+  private readonly dialog = inject(MatDialog);
   private readonly router = inject(Router);
   private filters: OrderFilters = { status: 'IN_PROCESS' };
   private readonly navigationState = this.router.currentNavigation()?.extras.info as { orderPlaced?: boolean; cartCleanupFailed?: boolean } | undefined;;
@@ -35,12 +38,7 @@ export class OrderPage implements OnInit {
   });
   readonly dateError = signal('');
   readonly cancellationError = signal('');
-  readonly statusLabels: Record<OrderStatus, string> = {
-    IN_PROCESS: 'In Process',
-    SHIPPED: 'Shipped',
-    DELIVERED: 'Delivered',
-    CANCELLED: 'Cancelled',
-  };
+  readonly statusLabels = ORDER_STATUS_LABELS;
   readonly statuses = Object.keys(this.statusLabels) as OrderStatus[];
   readonly updating = signal<Record<string, boolean>>({});
   readonly actionErrors = signal<Record<string, string>>({});
@@ -54,6 +52,14 @@ export class OrderPage implements OnInit {
     if (this.orderPlaced()) {
       setTimeout(() => this.orderPlaced.set(false), 4000);
     }
+  }
+
+  openOrderDetails(orderId: string): void {
+    this.dialog.open(OrderDetailsDialog, {
+      data: orderId,
+      width: '550px',
+      maxWidth: 'calc(100vw - 24px)',
+    });
   }
 
   selectStatus(status: OrderStatus): void {

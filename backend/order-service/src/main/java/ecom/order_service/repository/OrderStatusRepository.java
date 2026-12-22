@@ -25,22 +25,22 @@ public class OrderStatusRepository {
 
     private final MongoOperations mongo;
 
-    public Optional<Order> startCancellation(ObjectId orderId, String actorId) {
+    public Optional<Order> startCancellation(ObjectId orderId, String requesterId) {
         var filter = query(where("id").is(orderId).and(STATUS).is(OrderStatus.IN_PROCESS)
                 .and(CANCELLATION_REQUESTED_BY).isNull());
-        var update = new Update().set(CANCELLATION_REQUESTED_BY, actorId);
+        var update = new Update().set(CANCELLATION_REQUESTED_BY, requesterId);
         return Optional.ofNullable(
                 mongo.findAndModify(filter, update, FindAndModifyOptions.options().returnNew(true),
                         Order.class));
     }
 
-    public Optional<Order> changeStatus(ObjectId orederId, OrderStatus expected, OrderStatus target,
-            String actorId, String cancellationRequester) {
-        var filter = query(where("id").is(orederId).and(STATUS).is(expected)
+    public Optional<Order> changeStatus(ObjectId orderId, OrderStatus expected, OrderStatus target,
+            String cancellationRequester) {
+        var filter = query(where("id").is(orderId).and(STATUS).is(expected)
                 .and(CANCELLATION_REQUESTED_BY).is(cancellationRequester));
         Instant now = Instant.now();
         var update = new Update().set(STATUS, target).set("updatedAt", now)
-                .push("statusHistory", new OrderStatusEvent(target, now, actorId));
+                .push("statusHistory", new OrderStatusEvent(target, now));
         if (target == OrderStatus.CANCELLED) {
             update.unset(CANCELLATION_REQUESTED_BY);
         }

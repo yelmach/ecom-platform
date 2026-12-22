@@ -1,3 +1,4 @@
+import { OverlayContainer } from '@angular/cdk/overlay';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
@@ -47,9 +48,50 @@ describe('Order history', () => {
     expect(second.getAttribute('aria-labelledby')).toBe('order-order-b');
     expect(first.textContent).toContain('Keyboard');
     expect(first.textContent).toContain('Mouse');
+    expect(first.textContent).toContain('1 unit');
+    expect(first.textContent).toContain('2 units');
+    expect(first.textContent).toContain('Order total');
     expect(first.textContent).not.toContain('Cable');
     expect(second.textContent).toContain('Cable');
     expect(harness.routeNativeElement!.querySelector('.order-list-state button')).toBeNull();
+    http.verify();
+  });
+
+  it('opens details from the order card without changing the history route', async () => {
+    const harness = await RouterTestingHarness.create('/shop/orders');
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne('/orders?page=0&size=20&status=IN_PROCESS').flush({
+      content: [sellerA], page: { number: 0, size: 20, totalPages: 1, totalElements: 1 },
+    });
+    harness.detectChanges();
+
+    harness.routeNativeElement!.querySelector<HTMLButtonElement>('.seller-order .order-card-trigger')!.click();
+    harness.detectChanges();
+    http.expectOne({ method: 'GET', url: '/orders/order-a' }).flush({
+      ...sellerA,
+      deliveryAddress: '34 Saved Street',
+      timeline: [
+        { status: 'IN_PROCESS', changedAt: '2026-01-01T10:00:00Z' },
+        { status: 'SHIPPED', changedAt: '2026-01-02T10:00:00Z' },
+      ],
+      status: 'SHIPPED',
+    });
+    harness.detectChanges();
+    await harness.fixture.whenStable();
+
+    const dialog = TestBed.inject(OverlayContainer).getContainerElement();
+    expect(dialog.textContent).toContain('34 Saved Street');
+    const mouseLine = dialog.querySelectorAll('.order-items li')[1];
+    expect(mouseLine.querySelector('strong')?.textContent).toBe('Mouse');
+    expect(mouseLine.querySelector('.secondary')?.textContent?.replace(/\s+/g, ' ').trim())
+      .toMatch(/^2 × MAD ?10\.00$/);
+    expect(mouseLine.textContent).toContain('20.00');
+    expect(dialog.querySelector('.order-total')?.textContent).toContain('70.00');
+    const events = dialog.querySelectorAll('.timeline li');
+    expect(events[0].textContent).toContain('Order placed');
+    expect(events[1].textContent).toContain('Shipped');
+    expect(events[1].querySelector('time')?.getAttribute('datetime')).toBe('2026-01-02T10:00:00Z');
+    expect(TestBed.inject(Router).url).toBe('/shop/orders');
     http.verify();
   });
 
@@ -105,6 +147,7 @@ describe('Order history', () => {
 
     const view = harness.routeNativeElement!;
     view.querySelector<HTMLButtonElement>('.order-actions button')!.click();
+    http.expectNone('/orders/order-a');
     const change = http.expectOne({ method: 'PATCH', url: '/orders/status' });
     expect(change.request.body).toEqual({ orderId: 'order-a', status: 'SHIPPED' });
     change.flush({ ...sellerA, status: 'SHIPPED' });

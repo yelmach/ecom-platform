@@ -110,6 +110,20 @@ public class OrderService {
         return orderRepository.findOrdersByFilters(filters, pageable).map(SellerOrder::sellerOrder);
     }
 
+    public SellerOrder getOrderDetails(String userId, String role, String orderId) {
+        ObjectId id = parseOrderId(orderId);
+        var visibleOrder = switch (role) {
+            case "CLIENT" -> orderRepository.findByIdAndBuyerId(id, userId)
+                    .filter(order -> !order.isHiddenFromBuyer());
+            case "SELLER" -> orderRepository.findById(id)
+                    .filter(order -> !order.getItems().isEmpty()
+                            && order.getItems().stream().allMatch(item -> userId.equals(item.getSellerId())));
+            default -> throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You cannot access order details.");
+        };
+        return visibleOrder.map(SellerOrder::withDetails)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order was not found."));
+    }
+
     public void removeFromHistory(String buyerId, String orderId) {
         Order order = findBuyerOrder(buyerId, orderId);
         if (order.getStatus() != OrderStatus.DELIVERED && order.getStatus() != OrderStatus.CANCELLED) {
@@ -177,11 +191,15 @@ public class OrderService {
     }
 
     private Order findBuyerOrder(String buyerId, String orderId) {
+        return orderRepository.findByIdAndBuyerId(parseOrderId(orderId), buyerId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order was not found."));
+    }
+
+    private static ObjectId parseOrderId(String orderId) {
         if (!ObjectId.isValid(orderId)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid order ID.");
         }
-        return orderRepository.findByIdAndBuyerId(new ObjectId(orderId), buyerId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order was not found."));
+        return new ObjectId(orderId);
     }
 
     private List<Order> saveOrders(String checkoutId, List<Order> newOrders, List<CartItem> deducted) {

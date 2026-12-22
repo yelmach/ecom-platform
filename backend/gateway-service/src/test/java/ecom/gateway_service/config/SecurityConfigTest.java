@@ -97,6 +97,10 @@ class SecurityConfigTest {
         expectUnauthorized("/orders", "not-a-jwt");
         expectAllowed(HttpMethod.GET, "/orders", clientToken);
         expectAllowed(HttpMethod.GET, "/orders", sellerToken);
+        String detailsPath = "/orders/507f1f77bcf86cd799439011";
+        webTestClient.get().uri(detailsPath).exchange().expectStatus().isUnauthorized();
+        expectAllowed(HttpMethod.GET, detailsPath, clientToken);
+        expectAllowed(HttpMethod.GET, detailsPath, sellerToken);
         String statusPath = "/orders/status";
         webTestClient.patch().uri(statusPath).exchange().expectStatus().isUnauthorized();
         expectAllowed(HttpMethod.PATCH, statusPath, clientToken);

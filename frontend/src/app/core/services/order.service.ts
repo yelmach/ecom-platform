@@ -24,6 +24,10 @@ export class OrderService {
     return this.http.post<void>(`/orders/${orderId}/redo`, null);
   }
 
+  getOrderDetails(orderId: string): Observable<SellerOrder> {
+    return this.http.get<SellerOrder>(`/orders/${orderId}`);
+  }
+
   getOrders(page: number, size: number, filters: OrderFilters): Observable<Page<SellerOrder>> {
     return this.http.get<Page<SellerOrder>>('/orders', { params: { page, size, ...filters } });
   }

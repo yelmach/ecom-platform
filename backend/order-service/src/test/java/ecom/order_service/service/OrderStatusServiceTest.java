@@ -37,7 +37,7 @@ class OrderStatusServiceTest {
             Instant.EPOCH);
 
     @Test
-    void reservesCancellationAndLetsEitherOwnerResumeWithoutChangingTheActor() {
+    void reservesCancellationAndLetsEitherOwnerResumeWithTheOriginalRequester() {
         when(orders.findById(order.getId())).thenReturn(Optional.of(order));
         when(statuses.startCancellation(order.getId(), "buyer")).thenAnswer(invocation -> {
             ReflectionTestUtils.setField(order, "cancellationRequestedBy", "buyer");
@@ -45,7 +45,7 @@ class OrderStatusServiceTest {
         });
         doThrow(new RestClientException("Timeout")).doNothing().when(products)
                 .restoreCancelledOrderStock(order.getId().toHexString(), order.getItems());
-        when(statuses.changeStatus(order.getId(), OrderStatus.IN_PROCESS, OrderStatus.CANCELLED, "buyer", "buyer"))
+        when(statuses.changeStatus(order.getId(), OrderStatus.IN_PROCESS, OrderStatus.CANCELLED, "buyer"))
                 .thenAnswer(invocation -> {
                     ReflectionTestUtils.setField(order, "status", OrderStatus.CANCELLED);
                     ReflectionTestUtils.setField(order, "cancellationRequestedBy", null);
@@ -61,7 +61,7 @@ class OrderStatusServiceTest {
         assertThat(result.status()).isEqualTo(OrderStatus.CANCELLED);
         verify(statuses).startCancellation(order.getId(), "buyer");
         verify(statuses, never()).startCancellation(order.getId(), "seller");
-        verify(statuses).changeStatus(order.getId(), OrderStatus.IN_PROCESS, OrderStatus.CANCELLED, "buyer", "buyer");
+        verify(statuses).changeStatus(order.getId(), OrderStatus.IN_PROCESS, OrderStatus.CANCELLED, "buyer");
     }
 
     @Test
