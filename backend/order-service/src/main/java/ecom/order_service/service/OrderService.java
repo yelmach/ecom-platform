@@ -1,8 +1,11 @@
 package ecom.order_service.service;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -25,6 +28,8 @@ import ecom.order_service.dto.request.CreateOrderRequest;
 import ecom.order_service.dto.response.CreateOrderResponse;
 import ecom.order_service.dto.response.CreateOrderResponse.SellerOrder;
 import ecom.order_service.dto.response.OrderAnalyticsResponse;
+import ecom.order_service.dto.response.OrderAnalyticsResponse.CategoryRanking;
+import ecom.order_service.dto.response.OrderAnalyticsResponse.ProductRanking;
 import ecom.order_service.dto.response.ProductDetails;
 import ecom.order_service.helpers.CheckoutValidator;
 import ecom.order_service.helpers.CheckoutValidator.ValidatedCheckout;
@@ -42,6 +47,8 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 @Slf4j
 public class OrderService {
+    private static final int ANALYTICS_RANKING_LIMIT = 5;
+
     private final OrderRepository orderRepository;
     private final CheckoutValidator checkoutValidator;
     private final CartRepository cartRepository;
@@ -112,12 +119,49 @@ public class OrderService {
     }
 
     public OrderAnalyticsResponse getOrderAnalytics(String userId, String role) {
-        long deliveredOrderCount = switch (role) {
-            case "CLIENT" -> orderRepository.countByBuyerIdAndStatus(userId, OrderStatus.DELIVERED);
-            case "SELLER" -> orderRepository.countByItemsSellerIdAndStatus(userId, OrderStatus.DELIVERED);
+        return switch (role) {
+            case "CLIENT" -> buyerAnalytics(
+                    orderRepository.findByBuyerIdAndStatusOrderByCreatedAtDescIdDesc(userId, OrderStatus.DELIVERED));
+            case "SELLER" -> new OrderAnalyticsResponse(
+                    orderRepository.countByItemsSellerIdAndStatus(userId, OrderStatus.DELIVERED), null, null, null);
             default -> throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You cannot access order analytics.");
         };
-        return new OrderAnalyticsResponse(deliveredOrderCount);
+    }
+    
+    private static OrderAnalyticsResponse buyerAnalytics(List<Order> orders) {
+        BigDecimal totalSpent = BigDecimal.ZERO;
+        Map<String, ProductRanking> products = new HashMap<>();
+        Map<String, Long> categories = new HashMap<>();
+        //reads each item to calculate the product and category ranking
+        for (Order order : orders) {
+            totalSpent = totalSpent.add(order.getTotalAmount());
+            for (OrderItem item : order.getItems()) {
+                BigDecimal quantityTotalPrice = item.getUnitPrice().multiply(BigDecimal.valueOf(item.getQuantity()));
+                ProductRanking purchase = new ProductRanking(item.getProductId(), item.getProductName(), item.getQuantity(), quantityTotalPrice);
+                // merge : checks if the product id already exist in the map 
+                products.merge(item.getProductId(), purchase, (current, added) ->
+                        new ProductRanking(current.productId(), current.productName(),
+                                current.unitsPurchased() + added.unitsPurchased(),
+                                current.totalSpent().add(added.totalSpent())));
+                // Count units per category, including items without a saved category.
+                String category = item.getCategory();
+                categories.merge(category == null || category.isBlank() ? "uncategorized" : category,
+                        (long) item.getQuantity(), Long::sum);
+            }
+        }
+
+        List<ProductRanking> topProducts = products.values().stream()
+                .sorted(Comparator.comparingLong(ProductRanking::unitsPurchased).reversed()
+                        .thenComparing(ProductRanking::productId))
+                .limit(ANALYTICS_RANKING_LIMIT)
+                .toList();
+        List<CategoryRanking> topCategories = categories.entrySet().stream()
+                .map(entry -> new CategoryRanking(entry.getKey(), entry.getValue()))
+                .sorted(Comparator.comparingLong(CategoryRanking::unitsPurchased).reversed()
+                        .thenComparing(CategoryRanking::category))
+                .limit(ANALYTICS_RANKING_LIMIT)
+                .toList();
+        return new OrderAnalyticsResponse(orders.size(), totalSpent, topProducts, topCategories);
     }
 
     public SellerOrder getOrderDetails(String userId, String role, String orderId) {

@@ -19,7 +19,7 @@ public interface OrderRepository extends MongoRepository<Order, ObjectId> {
 
     Optional<Order> findByIdAndBuyerId(ObjectId id, String buyerId);
 
-    long countByBuyerIdAndStatus(String buyerId, OrderStatus status);
+    List<Order> findByBuyerIdAndStatusOrderByCreatedAtDescIdDesc(String buyerId, OrderStatus status);
 
     long countByItemsSellerIdAndStatus(String sellerId, OrderStatus status);
 

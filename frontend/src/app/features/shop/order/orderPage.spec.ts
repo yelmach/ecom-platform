@@ -29,8 +29,44 @@ describe('Order history', () => {
     });
   });
 
-  it('renders separate seller sections and appends the next page', async () => {
+  const emptyAnalytics = {
+    deliveredOrderCount: 0, totalSpent: 0, topProducts: [], topCategories: [],
+  };
+
+  async function openBuyerOrders(): Promise<RouterTestingHarness> {
     const harness = await RouterTestingHarness.create('/shop/orders');
+    TestBed.inject(HttpTestingController).expectOne('/orders/analytics').flush(emptyAnalytics);
+    return harness;
+  }
+
+  it('shows buyer spending and both rankings alongside the order list', async () => {
+    const harness = await RouterTestingHarness.create('/shop/orders');
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne({ method: 'GET', url: '/orders/analytics' }).flush({
+      deliveredOrderCount: 1,
+      totalSpent: 70,
+      topProducts: [
+        { productId: 'mouse', productName: 'Mouse', unitsPurchased: 2, totalSpent: 20 },
+        { productId: 'keyboard', productName: 'Keyboard', unitsPurchased: 1, totalSpent: 50 },
+      ],
+      topCategories: [{ category: 'mouse', unitsPurchased: 2 }],
+    });
+    http.expectOne('/orders?page=0&size=20&status=IN_PROCESS').flush({
+      content: [sellerA], page: { number: 0, size: 20, totalPages: 1, totalElements: 1 },
+    });
+    harness.detectChanges();
+
+    const view = harness.routeNativeElement!;
+    expect(view.querySelector('app-buyer-analytics .spending')?.textContent).toContain('70.00');
+    expect(view.querySelector('app-buyer-analytics .ranking')?.textContent).toContain('2 units');
+    expect(view.querySelector('app-buyer-analytics .categories')?.textContent).toContain('Mouse');
+    expect(view.querySelectorAll('app-buyer-analytics .bar')).toHaveSize(3);
+    expect(view.querySelector('.seller-order')).not.toBeNull();
+    http.verify();
+  });
+
+  it('renders separate seller sections and appends the next page', async () => {
+    const harness = await openBuyerOrders();
     const http = TestBed.inject(HttpTestingController);
     http.expectOne({ method: 'GET', url: '/orders?page=0&size=20&status=IN_PROCESS' }).flush({
       content: [sellerA], page: { number: 0, size: 20, totalPages: 2, totalElements: 21 },
@@ -58,7 +94,7 @@ describe('Order history', () => {
   });
 
   it('opens details from the order card without changing the history route', async () => {
-    const harness = await RouterTestingHarness.create('/shop/orders');
+    const harness = await openBuyerOrders();
     const http = TestBed.inject(HttpTestingController);
     http.expectOne('/orders?page=0&size=20&status=IN_PROCESS').flush({
       content: [sellerA], page: { number: 0, size: 20, totalPages: 1, totalElements: 1 },
@@ -96,7 +132,7 @@ describe('Order history', () => {
   });
 
   it('resets paging on filter changes and keeps the status and dates for the next page', async () => {
-    const harness = await RouterTestingHarness.create('/shop/orders');
+    const harness = await openBuyerOrders();
     const http = TestBed.inject(HttpTestingController);
     const view = harness.routeNativeElement!;
     const page = { number: 0, size: 20, totalPages: 2, totalElements: 21 };
@@ -146,6 +182,8 @@ describe('Order history', () => {
     harness.detectChanges();
 
     const view = harness.routeNativeElement!;
+    expect(view.querySelector('app-buyer-analytics')).toBeNull();
+    http.expectNone('/orders/analytics');
     view.querySelector<HTMLButtonElement>('.order-actions button')!.click();
     http.expectNone('/orders/order-a');
     const change = http.expectOne({ method: 'PATCH', url: '/orders/status' });
@@ -164,7 +202,9 @@ describe('Order history', () => {
 
   for (const route of ['/shop/orders', '/seller/orders']) {
     it(`shows an error and removes an already-cancelled order from In Process for ${route}`, async () => {
-      const harness = await RouterTestingHarness.create(route);
+      const harness = route === '/shop/orders'
+        ? await openBuyerOrders()
+        : await RouterTestingHarness.create(route);
       const http = TestBed.inject(HttpTestingController);
       const page = { number: 0, size: 20, totalPages: 1, totalElements: 1 };
       http.expectOne('/orders?page=0&size=20&status=IN_PROCESS').flush({ content: [sellerA], page });
@@ -198,7 +238,7 @@ describe('Order history', () => {
   }
 
   it('lets the buyer remove a delivered order and reloads the same tab', async () => {
-    const harness = await RouterTestingHarness.create('/shop/orders');
+    const harness = await openBuyerOrders();
     const http = TestBed.inject(HttpTestingController);
     const page = { number: 0, size: 20, totalPages: 1, totalElements: 1 };
     http.expectOne('/orders?page=0&size=20&status=IN_PROCESS').flush({ content: [sellerA], page });
@@ -224,7 +264,7 @@ describe('Order history', () => {
   });
 
   it('shows redo item issues and opens the cart after a successful retry', async () => {
-    const harness = await RouterTestingHarness.create('/shop/orders');
+    const harness = await openBuyerOrders();
     const http = TestBed.inject(HttpTestingController);
     const page = { number: 0, size: 20, totalPages: 1, totalElements: 1 };
     http.expectOne('/orders?page=0&size=20&status=IN_PROCESS').flush({ content: [sellerA], page });
@@ -268,6 +308,7 @@ describe('Order history', () => {
     });
     harness.detectChanges();
     const http = TestBed.inject(HttpTestingController);
+    http.expectOne('/orders/analytics').flush(emptyAnalytics);
     http.expectOne({ method: 'GET', url: '/orders?page=0&size=20&status=IN_PROCESS' }).flush({
       content: [sellerA], page: { number: 0, size: 20, totalPages: 1, totalElements: 1 },
     });

@@ -40,6 +40,10 @@
     <p class="notice" role="alert">Some purchased items may still be in your cart.</p>
   }
 
+  @if (!sellerView) {
+    <app-buyer-analytics />
+  }
+
   <nav mat-tab-nav-bar [tabPanel]="orderResults" aria-label="Order status">
     @for (status of statuses; track status) {
       <button

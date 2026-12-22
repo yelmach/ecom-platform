@@ -42,6 +42,21 @@ export interface SellerOrder {
   }[];
 }
 
+export interface BuyerOrderAnalytics {
+  deliveredOrderCount: number;
+  totalSpent: number;
+  topProducts: {
+    productId: string;
+    productName: string;
+    unitsPurchased: number;
+    totalSpent: number;
+  }[];
+  topCategories: {
+    category: string;
+    unitsPurchased: number;
+  }[];
+}
+
 export interface CreateOrderResponse {
   items: OrderItem[];
   totalAmount: number;

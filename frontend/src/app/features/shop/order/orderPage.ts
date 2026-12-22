@@ -10,11 +10,12 @@ import { ORDER_STATUS_LABELS, OrderFilters, OrderStatus, RedoOrderIssue, SellerO
 import { cartErrorMessage } from '../../../core/services/cart.service';
 import { OrderService } from '../../../core/services/order.service';
 import { InfiniteScrollDirective } from '../../../shared/directives/infinite-scroll.directive';
+import { BuyerAnalytics } from './buyer-analytics';
 import { OrderDetailsDialog } from './order-details-dialog';
 
 @Component({
   selector: 'app-orderPage',
-  imports: [CurrencyPipe, DatePipe, MatButton, MatTabsModule, ReactiveFormsModule, RouterLink, InfiniteScrollDirective],
+  imports: [CurrencyPipe, DatePipe, MatButton, MatTabsModule, ReactiveFormsModule, RouterLink, InfiniteScrollDirective, BuyerAnalytics],
   templateUrl: './orderPage.html',
   styleUrls: ['../cart/cart-page.scss', './orderPage.scss'],
 })

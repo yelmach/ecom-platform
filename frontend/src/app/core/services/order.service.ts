@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
-import { CreateOrderRequest, CreateOrderResponse, OrderFilters, OrderStatus, SellerOrder } from '../models/order';
+import { BuyerOrderAnalytics, CreateOrderRequest, CreateOrderResponse, OrderFilters, OrderStatus, SellerOrder } from '../models/order';
 import { Page } from '../models/product';
 
 @Injectable({ providedIn: 'root' })
@@ -26,6 +26,10 @@ export class OrderService {
 
   getOrderDetails(orderId: string): Observable<SellerOrder> {
     return this.http.get<SellerOrder>(`/orders/${orderId}`);
+  }
+
+  getBuyerAnalytics(): Observable<BuyerOrderAnalytics> {
+    return this.http.get<BuyerOrderAnalytics>('/orders/analytics');
   }
 
   getOrders(page: number, size: number, filters: OrderFilters): Observable<Page<SellerOrder>> {
