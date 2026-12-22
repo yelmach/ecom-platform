@@ -24,6 +24,7 @@ import com.mongodb.MongoBulkWriteException;
 import ecom.order_service.dto.request.CreateOrderRequest;
 import ecom.order_service.dto.response.CreateOrderResponse;
 import ecom.order_service.dto.response.CreateOrderResponse.SellerOrder;
+import ecom.order_service.dto.response.OrderAnalyticsResponse;
 import ecom.order_service.dto.response.ProductDetails;
 import ecom.order_service.helpers.CheckoutValidator;
 import ecom.order_service.helpers.CheckoutValidator.ValidatedCheckout;
@@ -108,6 +109,15 @@ public class OrderService {
 
         PageRequest pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
         return orderRepository.findOrdersByFilters(filters, pageable).map(SellerOrder::sellerOrder);
+    }
+
+    public OrderAnalyticsResponse getOrderAnalytics(String userId, String role) {
+        long deliveredOrderCount = switch (role) {
+            case "CLIENT" -> orderRepository.countByBuyerIdAndStatus(userId, OrderStatus.DELIVERED);
+            case "SELLER" -> orderRepository.countByItemsSellerIdAndStatus(userId, OrderStatus.DELIVERED);
+            default -> throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You cannot access order analytics.");
+        };
+        return new OrderAnalyticsResponse(deliveredOrderCount);
     }
 
     public SellerOrder getOrderDetails(String userId, String role, String orderId) {

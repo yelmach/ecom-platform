@@ -43,12 +43,17 @@ public class SecurityConfig {
                 .securityMatcher(protectedEndpoints())
                 .authorizeExchange(authorize -> authorize
                         .pathMatchers(HttpMethod.GET, CART_PATH).hasRole(CLIENT)
-                        .pathMatchers(HttpMethod.GET, "/orders", ORDER_PATH).hasAnyRole(CLIENT, SELLER)
+                        .pathMatchers(HttpMethod.GET, "/orders", ORDER_PATH,
+                                "/orders/analytics")
+                        .hasAnyRole(CLIENT, SELLER)
                         .pathMatchers(HttpMethod.POST, "/cart/items").hasRole(CLIENT)
-                        .pathMatchers(HttpMethod.POST, "/orders/checkout", REDO_ORDER_PATH).hasRole(CLIENT)
+                        .pathMatchers(HttpMethod.POST, "/orders/checkout", REDO_ORDER_PATH)
+                        .hasRole(CLIENT)
                         .pathMatchers(HttpMethod.PATCH, CART_PATH_BY_PRODUCTID).hasRole(CLIENT)
-                        .pathMatchers(HttpMethod.PATCH, ORDER_STATUS_PATH).hasAnyRole(CLIENT, SELLER)
-                        .pathMatchers(HttpMethod.DELETE, CART_PATH, CART_PATH_BY_PRODUCTID, ORDER_PATH)
+                        .pathMatchers(HttpMethod.PATCH, ORDER_STATUS_PATH)
+                        .hasAnyRole(CLIENT, SELLER)
+                        .pathMatchers(HttpMethod.DELETE, CART_PATH, CART_PATH_BY_PRODUCTID,
+                                ORDER_PATH)
                         .hasRole(CLIENT)
                         .pathMatchers(HttpMethod.POST, PRODUCTS_PATH, "/media/images")
                         .hasRole(SELLER)
@@ -92,7 +97,8 @@ public class SecurityConfig {
 
     private ServerWebExchangeMatcher protectedEndpoints() {
         return new OrServerWebExchangeMatcher(
-                pathMatchers(HttpMethod.GET, "/products/me", "/users/me", CART_PATH, "/orders", ORDER_PATH),
+                pathMatchers(HttpMethod.GET, "/products/me", "/users/me", CART_PATH, "/orders",
+                        ORDER_PATH, "/orders/analytics"),
                 pathMatchers(HttpMethod.PATCH, "/users/me", CART_PATH_BY_PRODUCTID, ORDER_STATUS_PATH),
                 pathMatchers(HttpMethod.POST, PRODUCTS_PATH, "/media/images", "/media/profile",
                         "/cart/items", "/orders/checkout", REDO_ORDER_PATH),

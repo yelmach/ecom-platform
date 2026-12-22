@@ -21,6 +21,7 @@ import ecom.order_service.dto.request.CreateOrderRequest;
 import ecom.order_service.dto.request.UpdateStatusRequest;
 import ecom.order_service.dto.response.CreateOrderResponse;
 import ecom.order_service.dto.response.CreateOrderResponse.SellerOrder;
+import ecom.order_service.dto.response.OrderAnalyticsResponse;
 import ecom.order_service.model.OrderStatus;
 import ecom.order_service.service.OrderService;
 import ecom.order_service.service.OrderStatusService;
@@ -56,6 +57,13 @@ public class OrderController {
             @RequestParam(required = false) Instant createdBefore) {
         requireUser(userId);
         return new PagedModel<>(orderService.getOrders(userId, role, page, size, status, createdFrom, createdBefore));
+    }
+
+    @GetMapping("/analytics")
+    OrderAnalyticsResponse getOrderAnalytics(@RequestHeader("X-User-Id") String userId,
+            @RequestHeader("X-User-Role") String role) {
+        requireUser(userId);
+        return orderService.getOrderAnalytics(userId, role);
     }
 
     @GetMapping("/{orderId}")

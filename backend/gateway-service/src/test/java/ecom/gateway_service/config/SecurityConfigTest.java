@@ -101,6 +101,10 @@ class SecurityConfigTest {
         webTestClient.get().uri(detailsPath).exchange().expectStatus().isUnauthorized();
         expectAllowed(HttpMethod.GET, detailsPath, clientToken);
         expectAllowed(HttpMethod.GET, detailsPath, sellerToken);
+        String analyticsPath = "/orders/analytics";
+        webTestClient.get().uri(analyticsPath).exchange().expectStatus().isUnauthorized();
+        expectAllowed(HttpMethod.GET, analyticsPath, clientToken);
+        expectAllowed(HttpMethod.GET, analyticsPath, sellerToken);
         String statusPath = "/orders/status";
         webTestClient.patch().uri(statusPath).exchange().expectStatus().isUnauthorized();
         expectAllowed(HttpMethod.PATCH, statusPath, clientToken);

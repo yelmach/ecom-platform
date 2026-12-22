@@ -469,6 +469,29 @@ class OrderControllerTest {
     }
 
     @Test
+    void countsDeliveredOrdersForTheSignedInBuyerOrSeller() throws Exception {
+        when(orders.countByBuyerIdAndStatus("buyer-1", OrderStatus.DELIVERED)).thenReturn(3L);
+        when(orders.countByItemsSellerIdAndStatus("seller-1", OrderStatus.DELIVERED)).thenReturn(2L);
+
+        mvc.perform(get("/orders/analytics").header("X-User-Id", "buyer-1").header("X-User-Role", "CLIENT"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.deliveredOrderCount").value(3));
+        mvc.perform(get("/orders/analytics").header("X-User-Id", "seller-1").header("X-User-Role", "SELLER"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.deliveredOrderCount").value(2));
+        mvc.perform(get("/orders/analytics").header("X-User-Id", "buyer-2").header("X-User-Role", "CLIENT"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.deliveredOrderCount").value(0));
+    }
+
+    @Test
+    void rejectsUnsupportedRolesForOrderAnalytics() throws Exception {
+        mvc.perform(get("/orders/analytics").header("X-User-Id", "account-1").header("X-User-Role", "OTHER"))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(orders);
+    }
+
+    @Test
     void returnsSavedOrderDetailsAndChronologicalTimeline() throws Exception {
         Order order = savedOrder();
         ReflectionTestUtils.setField(order, "status", OrderStatus.DELIVERED);
