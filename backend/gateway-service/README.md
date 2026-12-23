@@ -7,13 +7,16 @@
 - `/auth/**`, `/users/**` -> `USER-SERVICE`
 - `/products/**` -> `PRODUCT-SERVICE`
 - `/media/**` -> `MEDIA-SERVICE`
+- `/cart`, `/cart/**`, `/orders`, and `/orders/**` -> `ORDER-SERVICE`
 - `/ecom-media/**` -> the MinIO object endpoint configured by `MINIO_ENDPOINT`
 
 ## Auth behavior
 - Public: `POST /auth/login`, `POST /auth/register`
-- Public reads: `GET /products`, `GET /products/{id}`, `GET /media/images/{productId}`, `GET /media/profile/{userId}`
+- Public reads: `GET /products`, `GET /products/categories`, `GET /products/{id}`, `GET /media/images/{productId}`, `GET /media/profile/{userId}`
 - Authenticated: `GET /products/me`, `GET|PATCH /users/me`, `POST /media/profile`
 - Seller-only: `POST /products`, `PUT|DELETE /products/{id}`, `POST /media/images`
+- Buyer-only: cart operations, `POST /orders/checkout`, `POST /orders/{orderId}/redo`, and `DELETE /orders/{orderId}`
+- Buyers and sellers: `GET /orders`, `GET /orders/{orderId}`, `GET /orders/analytics`, and `PATCH /orders/status`. Order Service checks order ownership and allowed status transitions.
 - Public stored media: `GET|HEAD /ecom-media/**`
 - All other requests are denied by default.
 

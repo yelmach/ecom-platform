@@ -1,0 +1,42 @@
+<section aria-labelledby="seller-analytics-heading">
+  <h2 id="seller-analytics-heading">Sales analytics</h2>
+
+  @if (analytics(); as data) {
+    <dl class="sales-summary">
+      <div>
+        <dt>Revenue</dt>
+        <dd>{{ data.revenue | currency: 'MAD' : 'code' }}</dd>
+      </div>
+      <div>
+        <dt>Units sold</dt>
+        <dd>{{ data.unitsSold | number }}</dd>
+      </div>
+    </dl>
+
+    @if (data.bestSellingProducts.length) {
+      <section class="ranking" aria-labelledby="best-sellers-heading">
+        <h3 id="best-sellers-heading">Best-selling products</h3>
+        <ol>
+          @for (product of data.bestSellingProducts; track product.productId) {
+            <li>
+              <div class="ranking-label">
+                <strong>{{ product.productName }}</strong>
+                <span>{{ product.unitsSold | number }} {{ product.unitsSold === 1 ? 'unit' : 'units' }}</span>
+              </div>
+              <meter aria-hidden="true" min="0" [max]="data.bestSellingProducts[0].unitsSold"
+                [value]="product.unitsSold"></meter>
+              <div class="product-revenue">{{ product.revenue | currency: 'MAD' : 'code' }} revenue</div>
+            </li>
+          }
+        </ol>
+      </section>
+    } @else {
+      <p>No delivered sales yet.</p>
+    }
+  } @else if (loadError()) {
+    <p role="alert">Sales analytics could not be loaded.</p>
+    <button matButton="outlined" type="button" (click)="loadAnalytics()">Retry</button>
+  } @else {
+    <output>Loading sales analytics…</output>
+  }
+</section>

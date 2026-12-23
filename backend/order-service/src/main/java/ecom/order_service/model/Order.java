@@ -21,6 +21,7 @@ import lombok.NoArgsConstructor;
 
 @Document(collection = "orders")
 @CompoundIndex(name = "order_buyer_created_at", def = "{'buyerId': 1, 'createdAt': -1}")
+@CompoundIndex(name = "order_seller_created_at", def = "{'items.sellerId': 1, 'createdAt': -1, '_id': -1}")
 @CompoundIndex(name = "order_buyer_checkout", def = "{'buyerId': 1, 'checkoutId': 1}")
 @CompoundIndex(name = "order_checkout_item_seller_unique", def = "{'buyerId': 1, 'checkoutId': 1, 'items.sellerId': 1}", unique = true, partialFilter = "{'checkoutId': {'$exists': true}, 'items.sellerId': {'$exists': true}}")
 @Getter
@@ -40,6 +41,12 @@ public class Order {
     @NotNull
     OrderStatus status;
 
+    String cancellationRequestedBy;
+
+    boolean hiddenFromBuyer;
+
+    List<OrderStatusEvent> statusHistory;
+
     @NotNull
     @Positive
     @Field(targetType = FieldType.DECIMAL128)
@@ -57,7 +64,8 @@ public class Order {
         this.buyerId = buyerId;
         this.checkoutId = checkoutId;
         this.items = List.copyOf(items);
-        this.status = OrderStatus.CONFIRMED;
+        this.status = OrderStatus.IN_PROCESS;
+        this.statusHistory = List.of(new OrderStatusEvent(status, now));
         this.totalAmount = this.items.stream()
                 .map(item -> item.getUnitPrice().multiply(BigDecimal.valueOf(item.getQuantity())))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);

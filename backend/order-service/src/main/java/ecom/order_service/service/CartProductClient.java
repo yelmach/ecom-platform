@@ -3,6 +3,7 @@ package ecom.order_service.service;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 import org.springframework.http.HttpStatus;
@@ -17,6 +18,7 @@ import ecom.order_service.dto.response.ProductDetails;
 import ecom.order_service.dto.response.ErrorResponse;
 import ecom.order_service.exception.CartException;
 import ecom.order_service.model.CartItem;
+import ecom.order_service.model.OrderItem;
 import lombok.RequiredArgsConstructor;
 
 @Component
@@ -27,7 +29,7 @@ public class CartProductClient {
 
     public void deductStock(List<CartItem> items) {
         try {
-            changeStock("deduct", items);
+            changeStock("deduct", items, null);
         } catch (HttpClientErrorException.Conflict ex) {
             ErrorResponse error = ex.getResponseBodyAs(ErrorResponse.class);
             String message = error == null || error.message() == null || error.message().isBlank()
@@ -38,16 +40,25 @@ public class CartProductClient {
     }
 
     public void restoreStock(List<CartItem> items) {
-        changeStock("restore", items);
+        changeStock("restore", items, null);
     }
 
-    private void changeStock(String operation, List<CartItem> items) {
-        var response = productRestClient.post()
-                .uri("/internal/products/stock/{operation}", operation)
-                .contentType(MediaType.APPLICATION_JSON)
+    public void restoreCancelledOrderStock(String orderId, List<OrderItem> items) {
+        changeStock("restore", items, Objects.requireNonNull(orderId, "orderId"));
+    }
+
+    private void changeStock(String operation, List<?> items, String orderId) {
+        String path = "/internal/products/stock/{operation}";
+        var request = productRestClient.post();
+        var target = orderId == null
+                ? request.uri(path, operation)
+                : request.uri(path + "/{orderId}", operation, orderId);
+
+        var response = target.contentType(MediaType.APPLICATION_JSON)
                 .body(items)
                 .retrieve()
                 .toBodilessEntity();
+
         if (!response.getStatusCode().isSameCodeAs(HttpStatus.NO_CONTENT)) {
             throw new RestClientException("Stock update did not return the expected confirmation");
         }

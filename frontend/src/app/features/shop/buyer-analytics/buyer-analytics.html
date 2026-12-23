@@ -1,0 +1,56 @@
+<section aria-labelledby="buyer-analytics-heading">
+  <h2 id="buyer-analytics-heading">Purchase analytics</h2>
+
+  @if (analytics(); as data) {
+    <div class="spending">
+      <span>Total spent</span>
+      <strong>{{ data.totalSpent | currency: 'MAD' : 'code' }}</strong>
+    </div>
+
+    @if (data.deliveredOrderCount === 0) {
+      <p>No delivered orders yet.</p>
+    } @else {
+      <div class="rankings">
+        <section class="ranking" aria-labelledby="top-products-heading">
+          <h3 id="top-products-heading">Most-bought products</h3>
+          <ol>
+            @for (product of data.topProducts; track product.productId) {
+              <li>
+                <div class="ranking-label">
+                  <strong>{{ product.productName }}</strong>
+                  <span>{{ product.unitsPurchased | number }} {{ product.unitsPurchased === 1 ? 'unit' : 'units' }}</span>
+                </div>
+                <div class="bar-track" aria-hidden="true">
+                  <div class="bar" [style.width.%]="100 * product.unitsPurchased / data.topProducts[0].unitsPurchased"></div>
+                </div>
+                <div class="product-spending">{{ product.totalSpent | currency: 'MAD' : 'code' }} spent</div>
+              </li>
+            }
+          </ol>
+        </section>
+
+        <section class="ranking categories" aria-labelledby="top-categories-heading">
+          <h3 id="top-categories-heading">Top categories</h3>
+          <ol>
+            @for (category of data.topCategories; track category.category) {
+              <li>
+                <div class="ranking-label">
+                  <strong>{{ category.category.replaceAll('-', ' ') | titlecase }}</strong>
+                  <span>{{ category.unitsPurchased | number }} {{ category.unitsPurchased === 1 ? 'unit' : 'units' }}</span>
+                </div>
+                <div class="bar-track" aria-hidden="true">
+                  <div class="bar" [style.width.%]="100 * category.unitsPurchased / data.topCategories[0].unitsPurchased"></div>
+                </div>
+              </li>
+            }
+          </ol>
+        </section>
+      </div>
+    }
+  } @else if (loadError()) {
+    <p role="alert">Purchase analytics could not be loaded.</p>
+    <button matButton="outlined" type="button" (click)="loadAnalytics()">Retry</button>
+  } @else {
+    <output>Loading purchase analytics…</output>
+  }
+</section>

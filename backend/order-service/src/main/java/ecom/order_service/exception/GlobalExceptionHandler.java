@@ -100,7 +100,7 @@ public class GlobalExceptionHandler {
         String message = ex.getReason() != null ? ex.getReason() : "Request failed";
 
         return ResponseEntity.status(statusCode)
-                .body(new ErrorResponse(statusCode.value(), message));
+                .body(new ErrorResponse(statusCode.value(), message, ex.getBody().getProperties()));
     }
 
     @ExceptionHandler(Exception.class)

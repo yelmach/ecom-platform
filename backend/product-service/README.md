@@ -4,14 +4,26 @@
 `product-service` manages the seller catalog: create, list, update, and delete products.
 
 ## Main endpoints
-- `GET /products`
+- `GET /products` (keyword, category, price range, sorting, and pagination)
+- `GET /products/categories`
 - `GET /products/{id}`
 - `GET /products/me` (seller products)
 - `POST /products`
 - `PUT /products/{id}`
 - `DELETE /products/{id}`
 
-## Internal endpoint
+## Internal endpoints
+
+Order Service calls these endpoints on the private backend network:
+
+| Endpoint                                          | Purpose                                                                                                                         |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /internal/products/lookup`                  | Accepts `{ "productIds": ["..."] }` and returns existing products for cart, checkout, or redo.                                  |
+| `POST /internal/products/stock/deduct`            | Accepts a batch of items with `productId` and `quantity`. Checks and decrements stock per product and returns `204` on success. |
+| `POST /internal/products/stock/restore`           | Restores quantities for checkout compensation and returns `204` on success.                                                     |
+| `POST /internal/products/stock/restore/{orderId}` | Restores cancelled order quantities with per-product duplicate protection for the order ID. Returns `204` on success.           |
+
+Media Service uses the ownership endpoint:
 
 - `GET /internal/products/{productId}/ownership`, requiring `X-User-Id`
 - Returns `204` for the owner, `403` for another user, `404` for a missing product, and `400` for missing or blank identity

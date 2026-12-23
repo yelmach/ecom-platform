@@ -1,55 +1,195 @@
 <div class="cart-shell">
   <header class="cart-page-heading">
-    <h1>Order confirmation</h1>
-    <div class="cart-toolbar">
-      <a matButton="outlined" routerLink="/shop/cart">Back to cart</a>
-      <a matButton="filled" routerLink="/shop">Continue shopping</a>
+    <h1>{{ sellerView ? 'Manage Orders' : 'My Orders' }}</h1>
+    <div class="order-toolbar">
+      @if (sellerView) {
+        <a matButton="outlined" routerLink="/seller">Seller dashboard</a>
+      } @else {
+        <a matButton="outlined" routerLink="/shop">Continue shopping</a>
+      }
+
+      <form
+        class="order-date-filters"
+        aria-label="Filter by order creation date"
+        [formGroup]="dateForm"
+        (ngSubmit)="applyDates()"
+      >
+        <label>
+          From
+          <input type="date" formControlName="from" [attr.aria-describedby]="dateError() ? 'order-date-error' : null" />
+        </label>
+        <label>
+          To
+          <input type="date" formControlName="to" [attr.aria-describedby]="dateError() ? 'order-date-error' : null" />
+        </label>
+        <div class="order-date-actions">
+          <button matButton="filled" type="submit">Apply dates</button>
+          <button matButton type="button" (click)="clearDates()">Clear dates</button>
+        </div>
+      </form>
     </div>
+    @if (dateError()) {
+      <p id="order-date-error" class="order-date-error" role="alert">{{ dateError() }}</p>
+    }
   </header>
 
-  @if (result(); as result) {
-    @if (result.checkout; as checkout) {
-      @if (cartCleanupFailed) {
-        <p class="notice" role="alert">
-          Your orders were saved. Some purchased items may still be in your cart.
-        </p>
-      }
-      <div class="cart-layout">
-        <div class="items">
-          @for (order of checkout.orders; track order.orderId) {
-            <ul class="items">
-              @for (item of order.items; track item.productId) {
-                <li class="review-line panel">
-                  <div class="item-info">
-                    <strong>{{ item.productName }}</strong>
-                    <p class="secondary">
-                      {{ item.quantity }} × {{ item.unitPrice | currency: 'MAD' : 'code' }}
-                    </p>
-                  </div>
-                  <strong class="line-total">{{
-                    item.quantityTotalPrice | currency: 'MAD' : 'code'
-                  }}</strong>
-                </li>
-              }
-            </ul>
-          }
-        </div>
-        <aside class="panel summary cart-summary">
-          <h2>Summary</h2>
-          <div class="summary-row selected-total">
-            <span>Total</span><strong>{{ checkout.totalAmount | currency: 'MAD' : 'code' }}</strong>
-          </div>
-          <div>
-            <strong>Delivery address</strong>
-            <p class="secondary" style="white-space: pre-line">{{ checkout.deliveryAddress }}</p>
-          </div>
-          <div>Pay on Delivery</div>
-        </aside>
-      </div>
-    } @else {
-      <p class="notice" role="alert">{{ result.error }}</p>
-    }
-  } @else {
-    <output>Loading your orders…</output>
+  @if (orderPlaced()) {
+    <output class="order-success panel">Order placed successfully.</output>
   }
+  @if (orderPlaced() && cartCleanupFailed) {
+    <p class="notice" role="alert">Some purchased items may still be in your cart.</p>
+  }
+
+  @if (sellerView) {
+    <app-seller-analytics />
+  } @else {
+    <app-buyer-analytics />
+  }
+
+  <nav mat-tab-nav-bar [tabPanel]="orderResults" aria-label="Order status">
+    @for (status of statuses; track status) {
+      <button
+        mat-tab-link
+        type="button"
+        [active]="selectedStatus() === status"
+        (click)="selectStatus(status)"
+      >
+        {{ statusLabels[status] }}
+      </button>
+    }
+  </nav>
+
+  <mat-tab-nav-panel #orderResults class="order-results">
+    @if (cancellationError(); as error) {
+      <p class="notice cancellation-error" role="alert">{{ error }}</p>
+    }
+
+    <div class="order-list" [attr.aria-busy]="loading()">
+      @for (order of orders(); track order.orderId) {
+        <section class="panel seller-order" [attr.aria-labelledby]="'order-' + order.orderId">
+          <button
+            class="order-card-trigger"
+            type="button"
+            [attr.aria-label]="'Open details for order ' + order.orderId"
+            aria-haspopup="dialog"
+            (click)="openOrderDetails(order.orderId)"
+          ></button>
+          <header class="order-heading">
+            <div>
+              <p class="secondary">
+                <time [attr.datetime]="order.createdAt">{{
+                  order.createdAt | date: 'mediumDate'
+                }}</time>
+              </p>
+            </div>
+            <output class="order-status">
+              {{ order.cancelling ? 'Cancelling' : statusLabels[order.status] }}
+            </output>
+          </header>
+
+          <ul class="items">
+            @for (item of order.items; track item.productId) {
+              <li class="review-line panel">
+                <strong>{{ item.productName }}</strong>
+                <span>{{ item.quantity }} {{ item.quantity === 1 ? 'unit' : 'units' }}</span>
+              </li>
+            }
+          </ul>
+
+          <div class="summary-row selected-total">
+            <span>Order total</span>
+            <strong>{{ order.totalAmount | currency: 'MAD' : 'code' }}</strong>
+          </div>
+
+          @if (actionErrors()[order.orderId]; as error) {
+            <div class="order-action-error" role="alert">
+              <p>{{ error }}</p>
+              @if (redoIssues()[order.orderId]?.length) {
+                <ul>
+                  @for (issue of redoIssues()[order.orderId]; track $index) {
+                    <li>{{ issue.productName }}. {{ issue.message }}</li>
+                  }
+                </ul>
+              }
+            </div>
+          }
+          <div class="order-controls">
+            @if (!sellerView && (order.status === 'DELIVERED' || order.status === 'CANCELLED')) {
+              <div class="order-actions">
+                <button
+                  class="order-redo"
+                  matButton="outlined"
+                  type="button"
+                  [disabled]="updating()[order.orderId]"
+                  (click)="redoOrder(order.orderId)"
+                >
+                  Redo order
+                </button>
+                <button
+                  class="order-remove"
+                  matButton="outlined"
+                  type="button"
+                  [disabled]="updating()[order.orderId]"
+                  (click)="removeFromHistory(order.orderId)"
+                >
+                  Remove from history
+                </button>
+              </div>
+            }
+            @if (order.status === 'IN_PROCESS' || (sellerView && order.status === 'SHIPPED')) {
+              <div class="order-actions">
+                @if (sellerView && order.status === 'IN_PROCESS' && !order.cancelling) {
+                  <button
+                    matButton="outlined"
+                    type="button"
+                    [disabled]="updating()[order.orderId]"
+                    (click)="updateStatus(order.orderId, 'SHIPPED')"
+                  >
+                    Mark as shipped
+                  </button>
+                }
+                @if (sellerView && order.status === 'SHIPPED') {
+                  <button
+                    matButton="outlined"
+                    type="button"
+                    [disabled]="updating()[order.orderId]"
+                    (click)="updateStatus(order.orderId, 'DELIVERED')"
+                  >
+                    Mark as delivered
+                  </button>
+                }
+                @if (order.status === 'IN_PROCESS') {
+                  <button
+                    matButton="outlined"
+                    type="button"
+                    [disabled]="updating()[order.orderId]"
+                    (click)="updateStatus(order.orderId, 'CANCELLED')"
+                  >
+                    {{ order.cancelling ? 'Retry cancellation' : 'Cancel order' }}
+                  </button>
+                }
+              </div>
+            }
+          </div>
+        </section>
+      }
+    </div>
+
+    <div appInfiniteScroll [enabled]="canLoadMore()" (scrolled)="loadMore()"></div>
+
+    @if (loading()) {
+      <output class="order-list-state">Loading orders…</output>
+    } @else if (loadError()) {
+      <div class="order-list-state">
+        <p role="alert">Orders could not be loaded.</p>
+        <button matButton="outlined" type="button" (click)="loadMore()">Retry</button>
+      </div>
+    } @else if (!orders().length) {
+      <p class="panel empty">No orders match these filters.</p>
+    } @else if (canLoadMore()) {
+      <div class="order-list-state">
+        <button matButton="outlined" type="button" (click)="loadMore()">Load more orders</button>
+      </div>
+    }
+  </mat-tab-nav-panel>
 </div>

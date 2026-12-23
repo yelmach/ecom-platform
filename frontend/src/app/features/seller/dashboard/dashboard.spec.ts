@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ANIMATION_MODULE_TYPE } from '@angular/platform-browser/animations';
-import { Router } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { MatDialog } from '@angular/material/dialog';
 import { of, throwError } from 'rxjs';
 
@@ -16,7 +16,7 @@ describe('Dashboard Component', () => {
     let fixture: ComponentFixture<Dashboard>;
     let productServiceSpy: jasmine.SpyObj<ProductService>;
     let mediaServiceSpy: jasmine.SpyObj<MediaService>;
-    let routerSpy: jasmine.SpyObj<Router>;
+    let navigateByUrl: jasmine.Spy<Router['navigateByUrl']>;
     let dialogSpy: jasmine.SpyObj<MatDialog>;
 
     const mockProduct = {
@@ -56,7 +56,6 @@ describe('Dashboard Component', () => {
             'getProductImages',
             'getPrimaryProductImageUrl',
         ]);
-        routerSpy = jasmine.createSpyObj('Router', ['navigateByUrl']);
         dialogSpy = jasmine.createSpyObj('MatDialog', ['open']);
 
         // Setup default successful returns to prevent initialization failures
@@ -70,12 +69,13 @@ describe('Dashboard Component', () => {
             providers: [
                 { provide: ProductService, useValue: productServiceSpy },
                 { provide: MediaService, useValue: mediaServiceSpy },
-                { provide: Router, useValue: routerSpy },
+                provideRouter([]),
                 { provide: MatDialog, useValue: dialogSpy },
                 { provide: ANIMATION_MODULE_TYPE, useValue: 'NoopAnimations' },
             ],
         }).compileComponents();
 
+        navigateByUrl = spyOn(TestBed.inject(Router), 'navigateByUrl').and.resolveTo(true);
         fixture = TestBed.createComponent(Dashboard);
         component = fixture.componentInstance;
 
@@ -172,12 +172,12 @@ describe('Dashboard Component', () => {
 
         it('should navigate to edit product page', () => {
             component.editProduct(mockProduct);
-            expect(routerSpy.navigateByUrl).toHaveBeenCalledWith('/seller/edit/prod-1');
+            expect(navigateByUrl).toHaveBeenCalledWith('/seller/edit/prod-1');
         });
 
         it('should navigate to create product page', () => {
             component.navigateToCreate();
-            expect(routerSpy.navigateByUrl).toHaveBeenCalledWith('/seller/create');
+            expect(navigateByUrl).toHaveBeenCalledWith('/seller/create');
         });
 
         it('should delete product and trigger a reload', () => {

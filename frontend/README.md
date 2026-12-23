@@ -1,14 +1,14 @@
 # Frontend
 
 ## Purpose
-Angular app for the marketplace UI (auth, profile, product browsing, seller dashboard, and media upload flows).
+Angular app for marketplace auth, browsing, shopping, order management, analytics, and seller product management.
 
 ## How it connects
 - `npm start` loads root `.env.local` and serves HTTP on `FRONTEND_PORT` (6100).
 - `proxy.conf.cjs` forwards API routes to local HTTP `GATEWAY_PORT` (6200).
 - Docker uses `nginx/default.conf`: frontend listens on 6100 and proxies to gateway port 6200. Compose reads the published host port from `.env`.
 - Production Caddy proxies `https://ecom.yelmach.com` to `http://127.0.0.1:6100`.
-- Uses endpoints under `/auth`, `/users`, `/products`, `/media`, and `/ecom-media`.
+- Uses endpoints under `/auth`, `/users`, `/products`, `/media`, `/ecom-media`, `/cart`, and `/orders`.
 - Stores JWT in browser storage (`jwt_token`).
 
 ## Main features
@@ -16,6 +16,9 @@ Angular app for the marketplace UI (auth, profile, product browsing, seller dash
 - Seller product create/edit/delete
 - Product image upload and rendering through media IDs
 - User profile update and avatar change/removal
+- Product search, category and price filtering, sorting, and paginated browsing
+- Buyer cart and Pay on Delivery checkout
+- Buyer **My Orders** and seller **Manage Orders**, each with role-specific analytics and an order details dialog
 
 ## Backend contracts
 

@@ -66,7 +66,8 @@ class SecurityConfigTest {
 
     @Test
     void avatarInternalRoutesAreDenied() {
-        webTestClient.get().uri("/internal/media/avatars/avatar-1/ownership").exchange().expectStatus().isUnauthorized();
+        webTestClient.get().uri("/internal/media/avatars/avatar-1/ownership").exchange().expectStatus()
+                .isUnauthorized();
         webTestClient.get().uri("/internal/media/avatars/avatar-1/ownership")
                 .header(HttpHeaders.AUTHORIZATION, bearer(token(SIGNING_KEY, "SELLER", Instant.now().plusSeconds(60))))
                 .exchange().expectStatus().isUnauthorized();
@@ -89,9 +90,25 @@ class SecurityConfigTest {
         expectBuyerOnly(HttpMethod.PATCH, "/cart/items/product-1", clientToken, sellerToken);
         expectBuyerOnly(HttpMethod.DELETE, "/cart/items/product-1", clientToken, sellerToken);
         expectBuyerOnly(HttpMethod.DELETE, "/cart", clientToken, sellerToken);
+        expectBuyerOnly(HttpMethod.DELETE, "/orders/507f1f77bcf86cd799439011", clientToken, sellerToken);
         expectBuyerOnly(HttpMethod.POST, "/orders/checkout", clientToken, sellerToken);
-        expectBuyerOnly(HttpMethod.GET, "/orders?checkoutId=2f63b582-f5cd-4a3e-a8e0-0b2161569bef",
-                clientToken, sellerToken);
+        expectBuyerOnly(HttpMethod.POST, "/orders/507f1f77bcf86cd799439011/redo", clientToken, sellerToken);
+        webTestClient.get().uri("/orders").exchange().expectStatus().isUnauthorized();
+        expectUnauthorized("/orders", "not-a-jwt");
+        expectAllowed(HttpMethod.GET, "/orders", clientToken);
+        expectAllowed(HttpMethod.GET, "/orders", sellerToken);
+        String detailsPath = "/orders/507f1f77bcf86cd799439011";
+        webTestClient.get().uri(detailsPath).exchange().expectStatus().isUnauthorized();
+        expectAllowed(HttpMethod.GET, detailsPath, clientToken);
+        expectAllowed(HttpMethod.GET, detailsPath, sellerToken);
+        String analyticsPath = "/orders/analytics";
+        webTestClient.get().uri(analyticsPath).exchange().expectStatus().isUnauthorized();
+        expectAllowed(HttpMethod.GET, analyticsPath, clientToken);
+        expectAllowed(HttpMethod.GET, analyticsPath, sellerToken);
+        String statusPath = "/orders/status";
+        webTestClient.patch().uri(statusPath).exchange().expectStatus().isUnauthorized();
+        expectAllowed(HttpMethod.PATCH, statusPath, clientToken);
+        expectAllowed(HttpMethod.PATCH, statusPath, sellerToken);
     }
 
     @Test
@@ -301,17 +318,16 @@ class SecurityConfigTest {
         @RestController
         static class TestController {
 
-            @RequestMapping(
-                    path = {
-                            "/auth/login", "/auth/register", "/products", "/products/{id}",
-                            "/users/me", "/media/images", "/media/images/{id}", "/internal/products/{id}/ownership",
-                            "/media/profile", "/media/profile/{id}",
-                            "/cart", "/cart/items", "/cart/items/{id}", "/orders", "/orders/checkout"
-                    },
-                    method = {
-                            RequestMethod.GET, RequestMethod.POST, RequestMethod.PUT,
-                            RequestMethod.PATCH, RequestMethod.DELETE
-                    })
+            @RequestMapping(path = {
+                    "/auth/login", "/auth/register", "/products", "/products/{id}",
+                    "/users/me", "/media/images", "/media/images/{id}", "/internal/products/{id}/ownership",
+                    "/media/profile", "/media/profile/{id}",
+                    "/cart", "/cart/items", "/cart/items/{id}", "/orders", "/orders/checkout",
+                    "/orders/status", "/orders/{orderId}", "/orders/{orderId}/redo"
+            }, method = {
+                    RequestMethod.GET, RequestMethod.POST, RequestMethod.PUT,
+                    RequestMethod.PATCH, RequestMethod.DELETE
+            })
             void endpoint() {
                 // Intentionally empty: this controller only provides routes for security tests.
             }

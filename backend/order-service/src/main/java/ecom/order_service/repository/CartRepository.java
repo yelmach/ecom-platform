@@ -78,6 +78,30 @@ public class CartRepository {
         }
     }
 
+    public boolean saveRedoItems(String buyerId, Cart cartSnapshot, List<CartItem> items, Instant now) {
+        if (cartSnapshot == null) {
+            try {
+                mongo.insert(new Cart(null, buyerId, items, now, now));
+                return true;
+            } catch (DuplicateKeyException ex) {
+                return false;
+            }
+        }
+
+        List<Document> originalLines = cartSnapshot.getItems().stream()
+                .map(item -> new Document("$elemMatch", new Document(PRODUCT_ID, item.getProductId())
+                        .append("quantity", item.getQuantity()).append("revision", item.getRevision())))
+                .toList();
+        var unchanged = where(BUYER_ID).is(buyerId).and("id").is(cartSnapshot.getId())
+                .and(ITEMS).size(originalLines.size());
+                
+        if (!originalLines.isEmpty()) {
+            unchanged.all(originalLines);
+        }
+        var update = new Update().set(ITEMS, items).set(UPDATED_AT, now);
+        return mongo.updateFirst(query(unchanged), update, Cart.class).getMatchedCount() == 1;
+    }
+
     public boolean containsItem(String buyerId, String productId) {
         return mongo.exists(query(where(BUYER_ID).is(buyerId).and(ITEM_PRODUCT_ID).is(productId)), Cart.class);
     }

@@ -107,21 +107,34 @@ public class ProductService {
 
     private String stockConflictMessage(Item item) {
         return productRepository.findById(item.productId())
-                .map(product -> product.getName() + " — " + stockConflictMessage(product.getQuantity(), item.quantity()))
+                .map(product -> product.getName() + " — "
+                        + stockConflictMessage(product.getQuantity(), item.quantity()))
                 .orElse("A selected product was removed from the catalog.");
     }
 
     public void restoreStock(List<Item> items) {
+        restoreStock(items, null);
+    }
+
+    public void restoreStock(List<Item> items, String orderId) {
         DataAccessException restoreFailure = null;
+
         for (Item item : items) {
-            Query query = Query.query(Criteria.where("id").is(item.productId()));
+            Criteria criteria = Criteria.where("id").is(item.productId());
             Update restoration = new Update().inc("quantity", item.quantity()).set("updatedAt", Instant.now());
+
+            if (orderId != null) {
+                criteria.and("restoredOrderIds").ne(orderId);
+                restoration.addToSet("restoredOrderIds", orderId);
+            }
+
             try {
-                mongoTemplate.updateFirst(query, restoration, Product.class);
+                mongoTemplate.updateFirst(Query.query(criteria), restoration, Product.class);
             } catch (DataAccessException ex) {
                 restoreFailure = ex;
             }
         }
+
         if (restoreFailure != null) {
             throw stockUpdateUnavailable(restoreFailure);
         }
