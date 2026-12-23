@@ -30,6 +30,7 @@ Frontend:
 - [user-service](backend/user-service/README.md)
 - [product-service](backend/product-service/README.md)
 - [media-service](backend/media-service/README.md)
+- [order-service](backend/order-service/README.md)
 
 ## Choose how to run the project
 
@@ -37,7 +38,7 @@ Frontend:
 | ----------------------------- | -------------------------------------------------------------- | -------------------------------------------- |
 | Full Docker development       | All application services and infrastructure, built from source | Browser                                      |
 | Local application development | MongoDB, MinIO, Kafka and Eureka                               | Five business/gateway services and Angular   |
-| All Java services locally     | MongoDB, MinIO and Kafka                                       | All six Java services and Angular           |
+| All Java services locally     | MongoDB, MinIO and Kafka                                       | All six Java services and Angular            |
 | Manual production             | Published application images and infrastructure                | Caddy on Ubuntu                              |
 | Jenkins deployment            | Same production stack plus separate Jenkins/SonarQube stacks   | Caddy on Ubuntu; deployment runs through SSH |
 
@@ -159,7 +160,7 @@ Start discovery first in its own terminal:
 cd backend/discovery-service && ./mvnw spring-boot:run
 ```
 
-Then run the same four services and Angular commands above. Stop all local
+Then run the same five services and Angular commands above. Stop all local
 processes before stopping Docker infrastructure with `make dev-infra-down`.
 If switching from a full Docker stack, run `make dev-down` first so Docker
 application services do not compete for ports or register duplicate instances.
@@ -307,7 +308,7 @@ make verify
 ```
 
 Or run `make verify-backend` and `make verify-frontend` separately. Backend
-verification runs `clean verify` in each of the five Maven projects, stopping
+verification runs `clean verify` in each of the six Maven projects, stopping
 on failure. Frontend verification installs the locked dependencies, builds the
 production app, and runs headless tests with coverage, sequentially. If Chrome
 is not detected, set `CHROME_BIN` to your installed browser executable.
